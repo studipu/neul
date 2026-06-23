@@ -35,6 +35,7 @@ export type {
   ScheduleEntry,
   CellOccupant,
   SelectedCell,
+  Selection,
   EditingCell,
   GhostState,
 } from "./ScheduleBoard/types";

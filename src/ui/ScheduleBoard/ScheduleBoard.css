@@ -4,6 +4,7 @@
   overflow: auto;
   outline: none;
   position: relative;
+  user-select: none; /* 드래그 범위 선택 중 텍스트 선택 방지 */
 }
 
 .ds-grid-head,

@@ -15,10 +15,17 @@ export interface CellOccupant<E extends ScheduleEntry = ScheduleEntry> {
   isStart: boolean;
 }
 
-/** The currently selected cell. */
+/** The currently selected cell (the active head of a selection). */
 export interface SelectedCell {
   col: number;
   block: number;
+}
+
+/** A contiguous multi-block selection within one column (start..end inclusive). */
+export interface Selection {
+  col: number;
+  start: number;
+  end: number;
 }
 
 /** Active inline-edit state for a single cell. */

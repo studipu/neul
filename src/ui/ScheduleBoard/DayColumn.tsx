@@ -17,7 +17,14 @@ export interface DayColumnProps<E extends ScheduleEntry = ScheduleEntry> {
   isHourStart: (block: number) => boolean;
   cellAt: (col: number, block: number) => CellOccupant<E> | undefined;
   selected: SelectedCell;
+  /** Multi-block selection range for this column (overrides the single `selected`
+     highlight when provided). */
+  selRange?: { start: number; end: number };
   onSelect: (block: number) => void;
+  /** Mouse pressed on a cell — begins a drag selection (falls back to onSelect). */
+  onCellMouseDown?: (block: number) => void;
+  /** Pointer entered a cell (used to extend a drag selection). */
+  onCellMouseEnter?: (block: number) => void;
   onOpen: (block: number) => void;
   onEventContext: (event: E, x: number, y: number) => void;
   ghost?: GhostState;
@@ -25,6 +32,8 @@ export interface DayColumnProps<E extends ScheduleEntry = ScheduleEntry> {
   onEditChange: (value: string) => void;
   onEditCommit: () => void;
   onEditCancel: () => void;
+  /** Called when Backspace is pressed in an empty merged (span>1) editor — split. */
+  onEditSplit?: () => void;
 }
 
 /** A single weekday column inside `ScheduleBoard`: background grid cells,
@@ -42,7 +51,10 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
     isHourStart,
     cellAt,
     selected,
+    selRange,
     onSelect,
+    onCellMouseDown,
+    onCellMouseEnter,
     onOpen,
     onEventContext,
     ghost,
@@ -50,7 +62,16 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
     onEditChange,
     onEditCommit,
     onEditCancel,
+    onEditSplit,
   } = props;
+
+  // Selection highlight range for this column: explicit range, else the single
+  // active cell when it lives here.
+  const range =
+    selRange ??
+    (selected.col === col
+      ? { start: selected.block, end: selected.block }
+      : undefined);
 
   const height = visibleBlocks.length * rowHeight;
   const top = (block: number) => (block - rangeStart) * rowHeight;
@@ -71,8 +92,9 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           style={{ top: top(b), height: rowHeight }}
           onMouseDown={(e) => {
             e.preventDefault();
-            onSelect(b);
+            (onCellMouseDown ?? onSelect)(b);
           }}
+          onMouseEnter={() => onCellMouseEnter?.(b)}
           onDoubleClick={() => onOpen(b)}
         />
       ))}
@@ -112,11 +134,14 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
         />
       )}
 
-      {/* selection ring */}
-      {selected.col === col && !editing && (
+      {/* selection ring (single cell or multi-block range) */}
+      {range && !editing && (
         <div
           className="ds-selection"
-          style={{ top: top(selected.block), height: rowHeight }}
+          style={{
+            top: top(range.start),
+            height: (range.end - range.start + 1) * rowHeight,
+          }}
         />
       )}
 
@@ -136,6 +161,15 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
             } else if (e.key === "Escape") {
               e.preventDefault();
               onEditCancel();
+            } else if (
+              e.key === "Backspace" &&
+              editing.value === "" &&
+              editing.span > 1 &&
+              onEditSplit
+            ) {
+              // 병합된 빈 칸에서 Backspace → 낱개 셀로 분할.
+              e.preventDefault();
+              onEditSplit();
             }
           }}
           onBlur={onEditCommit}

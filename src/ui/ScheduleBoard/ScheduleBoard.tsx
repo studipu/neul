@@ -6,6 +6,7 @@ import type {
   GhostState,
   ScheduleEntry,
   SelectedCell,
+  Selection,
 } from "./types";
 import "./ScheduleBoard.css";
 
@@ -34,7 +35,13 @@ export interface ScheduleBoardProps<E extends ScheduleEntry = ScheduleEntry> {
 
   cellAt: (col: number, block: number) => CellOccupant<E> | undefined;
   selected: SelectedCell;
+  /** Optional multi-block selection; when set, its column shows a range highlight. */
+  selection?: Selection;
   onSelect: (col: number, block: number) => void;
+  /** Mouse pressed on a cell — begins a drag selection. */
+  onCellMouseDown?: (col: number, block: number) => void;
+  /** Pointer entered a cell — extends an in-progress drag selection. */
+  onCellMouseEnter?: (col: number, block: number) => void;
   onOpen: (col: number, block: number) => void;
   onEventContext: (event: E, x: number, y: number) => void;
 
@@ -43,6 +50,8 @@ export interface ScheduleBoardProps<E extends ScheduleEntry = ScheduleEntry> {
   onEditChange: (value: string) => void;
   onEditCommit: () => void;
   onEditCancel: () => void;
+  /** Backspace in an empty merged (span>1) editor — split back into cells. */
+  onEditSplit?: () => void;
 
   /** Forwarded to the scroll/focus container so the caller can focus it. */
   boardRef?: Ref<HTMLDivElement>;
@@ -63,7 +72,10 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
   isHourStart,
   cellAt,
   selected,
+  selection,
   onSelect,
+  onCellMouseDown,
+  onCellMouseEnter,
   onOpen,
   onEventContext,
   ghost,
@@ -71,6 +83,7 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
   onEditChange,
   onEditCommit,
   onEditCancel,
+  onEditSplit,
   boardRef,
   onKeyDown,
 }: ScheduleBoardProps<E>) {
@@ -112,27 +125,43 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
         </div>
 
         {/* day columns */}
-        {columns.map((c, col) => (
-          <DayColumn<E>
-            key={col}
-            col={col}
-            isToday={!!c.isToday}
-            visibleBlocks={visibleBlocks}
-            rangeStart={rangeStart}
-            rowHeight={rowHeight}
-            isHourStart={isHourStart}
-            cellAt={cellAt}
-            selected={selected}
-            onSelect={(block) => onSelect(col, block)}
-            onOpen={(block) => onOpen(col, block)}
-            onEventContext={onEventContext}
-            ghost={ghost && ghost.col === col ? ghost : undefined}
-            editing={editing}
-            onEditChange={onEditChange}
-            onEditCommit={onEditCommit}
-            onEditCancel={onEditCancel}
-          />
-        ))}
+        {columns.map((c, col) => {
+          const selRange =
+            selection && selection.col === col
+              ? { start: selection.start, end: selection.end }
+              : selected.col === col
+              ? { start: selected.block, end: selected.block }
+              : undefined;
+          return (
+            <DayColumn<E>
+              key={col}
+              col={col}
+              isToday={!!c.isToday}
+              visibleBlocks={visibleBlocks}
+              rangeStart={rangeStart}
+              rowHeight={rowHeight}
+              isHourStart={isHourStart}
+              cellAt={cellAt}
+              selected={selected}
+              selRange={selRange}
+              onSelect={(block) => onSelect(col, block)}
+              onCellMouseDown={
+                onCellMouseDown ? (block) => onCellMouseDown(col, block) : undefined
+              }
+              onCellMouseEnter={
+                onCellMouseEnter ? (block) => onCellMouseEnter(col, block) : undefined
+              }
+              onOpen={(block) => onOpen(col, block)}
+              onEventContext={onEventContext}
+              ghost={ghost && ghost.col === col ? ghost : undefined}
+              editing={editing}
+              onEditChange={onEditChange}
+              onEditCommit={onEditCommit}
+              onEditCancel={onEditCancel}
+              onEditSplit={onEditSplit}
+            />
+          );
+        })}
       </div>
     </div>
   );
