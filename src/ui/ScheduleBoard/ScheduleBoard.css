@@ -1,0 +1,108 @@
+/* scroll/focus container */
+.ds-board {
+  flex: 1;
+  overflow: auto;
+  outline: none;
+  position: relative;
+}
+
+.ds-grid-head,
+.ds-grid-body {
+  display: grid;
+  /* grid-template-columns is set inline from the column count */
+}
+
+/* sticky header row */
+.ds-grid-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--ds-panel);
+  border-bottom: 1px solid var(--ds-line-strong);
+}
+.ds-time-col-head {
+  border-right: 1px solid var(--ds-line);
+}
+.ds-day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-right: 1px solid var(--ds-line);
+}
+.ds-day-head--today {
+  background: var(--ds-accent-soft);
+}
+.ds-day-head__label {
+  font-weight: 650;
+  font-size: var(--ds-font-sm);
+}
+.ds-day-head__sub {
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+}
+
+/* time gutter */
+.ds-time-col {
+  position: relative;
+  border-right: 1px solid var(--ds-line);
+}
+.ds-time-label {
+  position: absolute;
+  right: 8px;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* day column */
+.ds-day-col {
+  position: relative;
+  border-right: 1px solid var(--ds-line);
+}
+.ds-day-col--today {
+  background: var(--ds-accent-faint);
+}
+
+.ds-bg-cell {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--ds-line);
+}
+.ds-bg-cell--hour {
+  border-top-color: var(--ds-line-strong);
+}
+.ds-bg-cell:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+/* selection ring */
+.ds-selection {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border: 2px solid var(--ds-accent);
+  border-radius: var(--ds-radius-sm);
+  pointer-events: none;
+  z-index: 4;
+  box-shadow: 0 0 0 2px rgba(124, 156, 245, 0.15);
+}
+
+/* inline editor */
+.ds-cell-editor {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  z-index: 6;
+  border: 2px solid var(--ds-accent);
+  border-radius: var(--ds-radius);
+  background: var(--ds-panel-2);
+  color: var(--ds-text);
+  font-size: var(--ds-font-xs);
+  font-family: inherit;
+  padding: 3px 6px;
+  outline: none;
+}

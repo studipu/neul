@@ -1,0 +1,17 @@
+{
+  "pkg": "schedule-ui",
+  "globalName": "ScheduleUI",
+  "shape": "package",
+  "projectId": "8099cd24-e642-4749-856b-dce33df22f2e",
+  "buildCmd": "npm run build:lib",
+  "srcDir": "src/ui",
+  "cssEntry": "./dist-ui/style.css",
+  "readmeHeader": ".design-sync/conventions.md",
+  "overrides": {
+    "ContextMenu": { "cardMode": "single", "primaryStory": "MultiItem", "viewport": "300x220" },
+    "ScheduleBoard": { "cardMode": "single", "primaryStory": "WeekView", "viewport": "820x560" },
+    "DayColumn": { "cardMode": "single", "primaryStory": "Filled", "viewport": "240x560" },
+    "WeekNav": { "cardMode": "column" },
+    "HelpBar": { "cardMode": "column" }
+  }
+}

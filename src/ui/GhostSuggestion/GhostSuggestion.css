@@ -1,0 +1,35 @@
+.ds-ghost {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  border-radius: var(--ds-radius);
+  border: 1px dashed var(--ds-ghost);
+  background: var(--ds-accent-faint);
+  padding: 3px 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 3;
+}
+.ds-ghost__label {
+  font-size: var(--ds-font-xs);
+  color: var(--ds-ghost);
+  font-style: italic;
+  line-height: 1.2;
+}
+.ds-ghost__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--ds-ghost);
+}
+.ds-ghost__dots .ds-ghost__dot {
+  font-size: 7px;
+  color: #3c445f;
+  margin-left: 2px;
+}
+.ds-ghost__dots .ds-ghost__dot--on {
+  color: var(--ds-accent);
+}

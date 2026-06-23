@@ -1,0 +1,20 @@
+.ds-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ds-brand__logo {
+  font-size: 26px;
+  color: var(--ds-accent);
+  line-height: 1;
+}
+.ds-brand__title {
+  font-size: 16px;
+  margin: 0;
+  font-weight: 650;
+}
+.ds-brand__tag {
+  margin: 2px 0 0;
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+}

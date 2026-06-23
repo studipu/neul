@@ -1,0 +1,36 @@
+{
+  "name": "schedule_agent",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "module": "./dist-ui/index.es.js",
+  "types": "./dist-ui/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist-ui/index.d.ts",
+      "import": "./dist-ui/index.es.js"
+    },
+    "./styles.css": "./dist-ui/style.css"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "build:lib": "vite build --config vite.lib.config.ts && tsc -p tsconfig.lib.json",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-opener": "^2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^4.6.0",
+    "typescript": "~5.8.3",
+    "vite": "^7.0.4",
+    "@tauri-apps/cli": "^2"
+  }
+}

@@ -1,0 +1,11 @@
+.ds-helpbar {
+  padding: 8px 16px;
+  background: var(--ds-panel);
+  border-top: 1px solid var(--ds-line);
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

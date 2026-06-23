@@ -1,0 +1,12 @@
+.ds-kbd {
+  display: inline-block;
+  background: var(--ds-panel-2);
+  border: 1px solid var(--ds-line-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-family: inherit;
+  color: var(--ds-text);
+  margin: 0 2px;
+}

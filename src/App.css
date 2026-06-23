@@ -1,0 +1,25 @@
+/* App shell layout only. Design tokens, base reset, and all component styles
+   live in the design system (src/ui) — see src/ui/styles.css. */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+  background: var(--ds-panel);
+  border-bottom: 1px solid var(--ds-line);
+  flex-wrap: wrap;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
