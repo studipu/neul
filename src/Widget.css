@@ -1,0 +1,90 @@
+/* 미니 위젯 — 투명 창 위에 떠 있는 둥근 패널 (테마 토큰 연동) */
+html,
+body,
+#root {
+  height: 100%;
+  background: transparent; /* 투명 창 → 둥근 모서리가 보이도록 */
+}
+
+.widget {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ds-panel);
+  border: 1px solid var(--ds-line-strong);
+  border-radius: 14px;
+  overflow: hidden;
+  color: var(--ds-text);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.widget__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--ds-panel-2);
+  border-bottom: 1px solid var(--ds-line);
+  cursor: grab; /* 드래그로 창 이동 */
+}
+.widget__title {
+  font-size: var(--ds-font-sm);
+  font-weight: 650;
+}
+.widget__x {
+  background: transparent;
+  border: none;
+  color: var(--ds-muted);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--ds-radius);
+}
+.widget__x:hover {
+  background: var(--ds-cell-hover);
+  color: var(--ds-text);
+}
+
+.widget__list {
+  flex: 1;
+  overflow: auto;
+  padding: 6px;
+}
+.widget__empty {
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--ds-muted);
+  font-size: var(--ds-font-sm);
+}
+
+.widget__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: var(--ds-radius);
+}
+.widget__item:hover {
+  background: var(--ds-cell-hover);
+}
+.widget__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.widget__time {
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+  width: 40px;
+  flex: none;
+}
+.widget__label {
+  font-size: var(--ds-font-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

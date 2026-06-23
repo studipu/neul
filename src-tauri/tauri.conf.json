@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "스케줄 자동완성",
+  "productName": "일정관리",
   "version": "0.1.0",
   "identifier": "com.seungu.scheduleagent",
   "build": {
@@ -10,9 +10,10 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "스케줄 자동완성",
+        "title": "일정관리",
         "width": 1200,
         "height": 820,
         "minWidth": 720,
