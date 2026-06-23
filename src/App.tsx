@@ -21,6 +21,8 @@ import {
   WeekNav,
 } from "./ui";
 import type { ColumnHead, GhostState } from "./ui";
+import { Settings } from "./Settings";
+import type { AlignH, AlignV } from "./Settings";
 
 const FULL_RANGE: [number, number] = [0, 47];
 const DAY_RANGE: [number, number] = [14, 46]; // 07:00 ~ 23:00
@@ -42,6 +44,8 @@ export default function App() {
   const [weekStart, setWeekStart] = useState<Date>(() => mondayOf(new Date()));
   const [events, setEvents] = useState<EventDto[]>([]);
   const [selected, setSelected] = useState<Selected>({ col: 0, block: 18 });
+  // 다중 선택의 고정 끝점(블록). null이면 단일 선택(헤드 = selected.block).
+  const [anchor, setAnchor] = useState<number | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [showDawn, setShowDawn] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">(
@@ -54,6 +58,28 @@ export default function App() {
     localStorage.setItem("theme", theme);
   }, [theme]);
 
+  // ── 설정: 일정 셀 텍스트 정렬(기본 가운데) ──────────────────
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const savedAlign = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("cellAlign") || "{}");
+    } catch {
+      return {};
+    }
+  })();
+  const [alignH, setAlignH] = useState<AlignH>(savedAlign.h ?? "center");
+  const [alignV, setAlignV] = useState<AlignV>(savedAlign.v ?? "center");
+
+  // 정렬을 CSS 변수로 반영(EventBlock이 이를 사용)하고 저장한다.
+  useEffect(() => {
+    const root = document.documentElement;
+    const vFlex =
+      alignV === "top" ? "flex-start" : alignV === "bottom" ? "flex-end" : "center";
+    root.style.setProperty("--ds-event-vert", vFlex);
+    root.style.setProperty("--ds-event-text-align", alignH);
+    localStorage.setItem("cellAlign", JSON.stringify({ h: alignH, v: alignV }));
+  }, [alignH, alignV]);
+
   const [suggestion, setSuggestion] = useState<SuggestionResult | null>(null);
   const [candIdx, setCandIdx] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -63,6 +89,9 @@ export default function App() {
   );
 
   const boardRef = useRef<HTMLDivElement>(null);
+  // 마우스 드래그 선택 상태(어느 열에서 끌고 있는지).
+  const draggingRef = useRef(false);
+  const dragColRef = useRef<number | null>(null);
 
   const [rangeStart, rangeEnd] = showDawn ? FULL_RANGE : DAY_RANGE;
   const visibleBlocks = useMemo(
@@ -99,6 +128,27 @@ export default function App() {
     [occ]
   );
 
+  // 현재 선택 범위(같은 열 내 블록 start..end).
+  // - 다중 선택(anchor 설정): anchor..head
+  // - 단일 선택이 병합 이벤트 위면: 그 이벤트 전체 span 으로 확장(선택 박스가 칸 전체를 덮음)
+  // - 그 외: 단일 칸
+  let selStart: number;
+  let selEnd: number;
+  if (anchor !== null) {
+    selStart = Math.min(anchor, selected.block);
+    selEnd = Math.max(anchor, selected.block);
+  } else {
+    const owner = cellAt(selected.col, selected.block);
+    if (owner) {
+      selStart = owner.event.start_block;
+      selEnd = owner.event.start_block + owner.event.span - 1;
+    } else {
+      selStart = selected.block;
+      selEnd = selected.block;
+    }
+  }
+  const selLen = selEnd - selStart + 1;
+
   // ── 선택 칸이 비었으면 추천 조회 ─────────────────────────────
   useEffect(() => {
     const here = cellAt(selected.col, selected.block);
@@ -121,7 +171,7 @@ export default function App() {
   const candidates = suggestion?.candidates ?? [];
   const current = candidates[candIdx];
   const ghostActive =
-    !!suggestion?.show && !!current && !dismissed && !editing;
+    !!suggestion?.show && !!current && !dismissed && !editing && selLen === 1;
 
   const ghost: GhostState | undefined =
     ghostActive && current
@@ -139,9 +189,42 @@ export default function App() {
   // ── 동작들 ────────────────────────────────────────────────
   const focusBoard = () => boardRef.current?.focus();
 
+  // 드래그 선택: 누른 칸이 시작점(anchor), 끌고 간 칸이 헤드. 같은 열 안에서만.
+  const beginDrag = (col: number, block: number) => {
+    draggingRef.current = true;
+    dragColRef.current = col;
+    setAnchor(block);
+    setSelected({ col, block });
+    focusBoard();
+  };
+  const dragTo = (col: number, block: number) => {
+    if (!draggingRef.current || col !== dragColRef.current) return;
+    setSelected({ col, block }); // anchor 고정, 헤드만 이동 → 범위 확장
+  };
+
+  // 드래그 종료(보드 밖에서 떼도 처리되도록 window 리스너).
+  useEffect(() => {
+    const up = () => {
+      draggingRef.current = false;
+      dragColRef.current = null;
+    };
+    window.addEventListener("mouseup", up);
+    return () => window.removeEventListener("mouseup", up);
+  }, []);
+
   const moveSel = (dCol: number, dBlock: number) => {
+    setAnchor(null); // 일반 이동은 다중 선택 해제
     setSelected((s) => ({
       col: Math.min(6, Math.max(0, s.col + dCol)),
+      block: Math.min(rangeEnd, Math.max(rangeStart, s.block + dBlock)),
+    }));
+  };
+
+  // Shift+↑/↓: 같은 열에서 선택 범위를 늘린다(헤드만 이동, anchor 고정).
+  const extendSel = (dBlock: number) => {
+    setAnchor((a) => (a === null ? selected.block : a));
+    setSelected((s) => ({
+      ...s,
       block: Math.min(rangeEnd, Math.max(rangeStart, s.block + dBlock)),
     }));
   };
@@ -162,6 +245,32 @@ export default function App() {
     setSelected((s) => ({ ...s, block: next }));
     focusBoard();
   }, [current, days, selected, reload, rangeEnd]);
+
+  // 범위 내 칸이 모두 비어있나?
+  const rangeAllEmpty = (col: number, start: number, end: number) => {
+    for (let b = start; b <= end; b++) if (cellAt(col, b)) return false;
+    return true;
+  };
+
+  // 다중 선택을 한 칸으로 병합하며 편집기를 연다(저장 시 span=범위 길이).
+  const openMergedEditor = (initial: string) => {
+    setAnchor(null);
+    setEditing({ col: selected.col, block: selStart, value: initial, span: selLen });
+  };
+
+  // 병합된 빈 칸에서 Backspace → 병합 해제(이벤트 삭제 → 낱개 빈 셀로 복귀).
+  const splitMerged = async () => {
+    if (!editing) return;
+    const { col, block, eventId } = editing;
+    setEditing(null);
+    setAnchor(null);
+    setSelected({ col, block });
+    if (eventId) {
+      await api.deleteEvent(eventId);
+      await reload();
+    }
+    focusBoard();
+  };
 
   const openEditor = (col: number, block: number, initial: string) => {
     const owner = cellAt(col, block);
@@ -247,10 +356,12 @@ export default function App() {
 
     if (k === "ArrowUp") {
       e.preventDefault();
-      moveSel(0, -1);
+      if (e.shiftKey) extendSel(-1);
+      else moveSel(0, -1);
     } else if (k === "ArrowDown") {
       e.preventDefault();
-      moveSel(0, 1);
+      if (e.shiftKey) extendSel(1);
+      else moveSel(0, 1);
     } else if (k === "ArrowLeft") {
       e.preventDefault();
       if (ghostActive && candidates.length > 1) {
@@ -271,25 +382,37 @@ export default function App() {
         acceptGhost();
       }
     } else if (k === "Escape") {
-      if (ghostActive) {
-        e.preventDefault();
-        setDismissed(true);
-      }
+      e.preventDefault();
+      if (ghostActive) setDismissed(true);
+      else if (anchor !== null) setAnchor(null); // 다중 선택 해제
     } else if (k === "Enter") {
       e.preventDefault();
-      openEditor(selected.col, selected.block, "");
+      if (selLen > 1 && rangeAllEmpty(selected.col, selStart, selEnd)) {
+        openMergedEditor("");
+      } else {
+        openEditor(selected.col, selected.block, "");
+      }
     } else if (k === "Backspace" || k === "Delete") {
       e.preventDefault();
       deleteAt(selected.col, selected.block);
+      setAnchor(null);
     } else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
-      openEditor(selected.col, selected.block, k);
+      // 여러 빈 칸을 선택한 상태로 입력 → 병합하며 텍스트 입력.
+      if (selLen > 1 && rangeAllEmpty(selected.col, selStart, selEnd)) {
+        openMergedEditor(k);
+      } else {
+        openEditor(selected.col, selected.block, k);
+      }
     }
   };
 
-  // 에디터 열릴 때 선택도 맞춰둠
+  // 에디터 열릴 때 선택도 맞춰두고 다중 선택은 해제한다.
   useEffect(() => {
-    if (editing) setSelected({ col: editing.col, block: editing.block });
+    if (editing) {
+      setSelected({ col: editing.col, block: editing.block });
+      setAnchor(null);
+    }
   }, [editing]);
 
   // 컨텍스트 메뉴 닫기 (바깥 클릭 / Esc / 스크롤)
@@ -339,7 +462,7 @@ export default function App() {
               style={{ display: "block", borderRadius: 6 }}
             />
           }
-          title="스케줄 자동완성"
+          title="일정관리"
           tag="쓸수록 똑똑해지는 로컬 그리드"
         />
         <WeekNav
@@ -349,6 +472,9 @@ export default function App() {
           onNext={() => setWeekStart((w) => addDays(w, 7))}
         />
         <div className="actions">
+          <Button onClick={() => setSettingsOpen(true)} title="설정">
+            ⚙ 설정
+          </Button>
           <Button
             onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
             title="테마 전환"
@@ -374,10 +500,14 @@ export default function App() {
         isHourStart={isHourStart}
         cellAt={cellAt}
         selected={selected}
+        selection={{ col: selected.col, start: selStart, end: selEnd }}
         onSelect={(col, block) => {
+          setAnchor(null);
           setSelected({ col, block });
           focusBoard();
         }}
+        onCellMouseDown={beginDrag}
+        onCellMouseEnter={dragTo}
         onOpen={(col, block) => openEditor(col, block, "")}
         onEventContext={(event, x, y) => setMenu({ event, x, y })}
         ghost={ghost}
@@ -388,13 +518,25 @@ export default function App() {
           setEditing(null);
           focusBoard();
         }}
+        onEditSplit={splitMerged}
       />
 
       <HelpBar>
         <Kbd>↑↓</Kbd> 시간 이동 <Kbd>←→</Kbd> 요일 이동 / 고스트시 후보 전환{" "}
-        <Kbd>Tab</Kbd> 수락(span 채움) <Kbd>입력</Kbd> 직접 작성 <Kbd>Enter</Kbd>{" "}
-        편집 <Kbd>Del</Kbd> 삭제 <Kbd>Esc</Kbd> 고스트 무시
+        <Kbd>드래그 / Shift+↑↓</Kbd> 범위 선택 → <Kbd>입력</Kbd> 병합 작성{" "}
+        <Kbd>Tab</Kbd> 수락(span 채움) <Kbd>Enter</Kbd> 편집 <Kbd>Del</Kbd> 삭제{" "}
+        <Kbd>병합칸 비우고 ⌫</Kbd> 분할 <Kbd>Esc</Kbd> 고스트/선택 해제
       </HelpBar>
+
+      {settingsOpen && (
+        <Settings
+          alignH={alignH}
+          alignV={alignV}
+          onAlignH={setAlignH}
+          onAlignV={setAlignV}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
 
       {menu && (
         <ContextMenu
