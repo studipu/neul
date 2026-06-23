@@ -10,8 +10,10 @@ tokens** plus a few component **props**. There are no utility classes to learn.
   in `:root` plus a base reset that sets the dark `body` background). Every component
   styles itself from those tokens — without the stylesheet, components render unstyled.
 - **No provider/wrapper component is required.** The theme lives in CSS variables, not
-  React context. To retheme (e.g. a light variant), override the `--ds-*` tokens on any
-  ancestor element — every component below picks them up.
+  React context. The system ships **two themes**: the default is dark; a built-in **light**
+  theme activates by setting `data-theme="light"` on an ancestor (e.g. `<html>`). To make a
+  custom theme, override the `--ds-*` tokens on any ancestor — every component below picks
+  them up.
 
 ## Styling idiom — tokens + props (NOT utility classes)
 

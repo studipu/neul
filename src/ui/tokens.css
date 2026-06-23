@@ -6,6 +6,8 @@
   --ds-bg: #0f1320;
   --ds-panel: #161b2c;
   --ds-panel-2: #1c2236;
+  --ds-surface-hover: #232a42; /* button hover fill */
+  --ds-cell-hover: rgba(255, 255, 255, 0.03); /* grid cell / menu item hover */
 
   /* lines */
   --ds-line: #262d44;
@@ -45,6 +47,40 @@
   --ds-row-h: 28px; /* height of one 30-minute block */
 
   font-family: var(--ds-font);
+}
+
+/* Light theme — override the tokens; every component re-themes automatically.
+   Activate by setting [data-theme="light"] on a parent (e.g. <html>). */
+:root[data-theme="light"] {
+  /* surfaces */
+  --ds-bg: #f5f6fa;
+  --ds-panel: #ffffff;
+  --ds-panel-2: #eef0f6;
+  --ds-surface-hover: #e6e9f2;
+  --ds-cell-hover: rgba(20, 24, 40, 0.04);
+
+  /* lines */
+  --ds-line: #e4e7ef;
+  --ds-line-strong: #cdd3e2;
+
+  /* text */
+  --ds-text: #1c2233;
+  --ds-muted: #687087;
+
+  /* accent */
+  --ds-accent: #4f56d6;
+  --ds-accent-ink: #ffffff;
+  --ds-accent-soft: rgba(79, 86, 214, 0.14);
+  --ds-accent-faint: rgba(79, 86, 214, 0.06);
+
+  /* feedback */
+  --ds-danger: #d23a3a;
+  --ds-danger-soft: rgba(210, 58, 58, 0.12);
+
+  /* roles */
+  --ds-ghost: #8a93ad;
+  --ds-event-default: #7c9cf5;
+  --ds-event-ink: #0c1020;
 }
 
 /* base reset shipped with the system */

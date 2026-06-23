@@ -27,7 +27,7 @@
 }
 .ds-ghost__dots .ds-ghost__dot {
   font-size: 7px;
-  color: #3c445f;
+  color: var(--ds-line-strong);
   margin-left: 2px;
 }
 .ds-ghost__dots .ds-ghost__dot--on {

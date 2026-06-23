@@ -10,7 +10,7 @@
   transition: background 0.12s, border-color 0.12s;
 }
 .ds-btn:hover {
-  background: #232a42;
+  background: var(--ds-surface-hover);
   border-color: var(--ds-accent);
 }
 

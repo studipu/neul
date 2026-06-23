@@ -76,7 +76,7 @@
   border-top-color: var(--ds-line-strong);
 }
 .ds-bg-cell:hover {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--ds-cell-hover);
 }
 
 /* selection ring */

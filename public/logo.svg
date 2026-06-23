@@ -1,0 +1,12 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Schedule autocomplete app logo">
+  <rect x="8" y="8" width="496" height="496" rx="116" fill="#4F46E5"/>
+  <circle cx="126" cy="181" r="6" fill="#FFFFFF" fill-opacity="0.55"/>
+  <circle cx="126" cy="256" r="6" fill="#FFFFFF" fill-opacity="0.55"/>
+  <circle cx="126" cy="331" r="6" fill="#FFFFFF" fill-opacity="0.55"/>
+  <rect x="152" y="158" width="214" height="46" rx="13" fill="#FFFFFF"/>
+  <rect x="152" y="233" width="150" height="46" rx="13" fill="#FFFFFF" fill-opacity="0.9"/>
+  <rect x="152" y="308" width="186" height="46" rx="13" fill="#FFFFFF" fill-opacity="0.18"/>
+  <rect x="153.5" y="309.5" width="183" height="43" rx="11.5" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-dasharray="11 9" stroke-opacity="0.8"/>
+  <polygon points="392,331 366,324 360,298 354,324 328,331 354,338 360,364 366,338" fill="#FBBF24"/>
+  <polygon points="404,300 396,297 393,289 390,297 382,300 390,303 393,311 396,303" fill="#FBBF24" fill-opacity="0.85"/>
+</svg>

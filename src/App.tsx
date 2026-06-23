@@ -44,6 +44,15 @@ export default function App() {
   const [selected, setSelected] = useState<Selected>({ col: 0, block: 18 });
   const [editing, setEditing] = useState<Editing | null>(null);
   const [showDawn, setShowDawn] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(
+    () => (localStorage.getItem("theme") as "dark" | "light") || "dark"
+  );
+
+  // 테마를 <html data-theme>에 반영하고 저장한다.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("theme", theme);
+  }, [theme]);
 
   const [suggestion, setSuggestion] = useState<SuggestionResult | null>(null);
   const [candIdx, setCandIdx] = useState(0);
@@ -320,7 +329,19 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <Brand logo="▦" title="스케줄 자동완성" tag="쓸수록 똑똑해지는 로컬 그리드" />
+        <Brand
+          logo={
+            <img
+              src="/logo.svg"
+              alt=""
+              width={26}
+              height={26}
+              style={{ display: "block", borderRadius: 6 }}
+            />
+          }
+          title="스케줄 자동완성"
+          tag="쓸수록 똑똑해지는 로컬 그리드"
+        />
         <WeekNav
           label={weekLabel}
           onPrev={() => setWeekStart((w) => addDays(w, -7))}
@@ -328,6 +349,12 @@ export default function App() {
           onNext={() => setWeekStart((w) => addDays(w, 7))}
         />
         <div className="actions">
+          <Button
+            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            title="테마 전환"
+          >
+            {theme === "dark" ? "☀️ 라이트" : "🌙 다크"}
+          </Button>
           <Button onClick={() => setShowDawn((v) => !v)}>
             {showDawn ? "새벽 접기" : "새벽 펼치기"}
           </Button>
