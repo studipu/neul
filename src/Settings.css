@@ -1,0 +1,121 @@
+/* 설정 모달 — 디자인 토큰으로 라이트/다크 자동 대응 */
+.settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.settings-panel {
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  background: var(--ds-panel);
+  border: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
+  padding: 18px;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.settings-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ds-text);
+}
+.settings-x {
+  background: transparent;
+  border: none;
+  color: var(--ds-muted);
+  font-size: 15px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--ds-radius);
+}
+.settings-x:hover {
+  background: var(--ds-cell-hover);
+  color: var(--ds-text);
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.settings-title {
+  font-size: var(--ds-font-sm);
+  font-weight: 600;
+  color: var(--ds-text);
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.settings-cap {
+  width: 36px;
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+}
+
+/* segmented control */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius-lg);
+  overflow: hidden;
+}
+.seg-btn {
+  background: var(--ds-panel-2);
+  color: var(--ds-text);
+  border: none;
+  border-left: 1px solid var(--ds-line-strong);
+  padding: 6px 14px;
+  font-size: var(--ds-font-xs);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.seg-btn:first-child {
+  border-left: none;
+}
+.seg-btn:hover {
+  background: var(--ds-surface-hover);
+}
+.seg-btn.on {
+  background: var(--ds-accent);
+  color: var(--ds-accent-ink);
+  font-weight: 600;
+}
+
+/* live preview */
+.settings-preview-label {
+  margin: 16px 0 6px;
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+}
+.settings-preview {
+  position: relative;
+  height: 88px;
+  background: var(--ds-bg);
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-radius);
+  padding: 4px;
+}
+/* override the absolute positioning of .ds-event for the static preview */
+.settings-preview-event {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 4px;
+  bottom: 4px;
+  height: auto;
+}

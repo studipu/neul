@@ -1,4 +1,4 @@
-import type { HTMLAttributes } from "react";
+import type { CSSProperties, HTMLAttributes } from "react";
 import "./EventBlock.css";
 
 export interface EventBlockProps
@@ -10,7 +10,11 @@ export interface EventBlockProps
 }
 
 /** A confirmed schedule entry. Positioning (top/height) is supplied by the
-   caller via `style`; the fill color comes from `color`. */
+   caller via `style`; the fill color comes from `color`.
+
+   The color is exposed as the `--ds-event-color` custom property rather than a
+   hard background, so the stylesheet can render it at full saturation in the
+   dark theme and as a calm tint in the light theme. */
 export function EventBlock({
   label,
   color,
@@ -18,10 +22,13 @@ export function EventBlock({
   style,
   ...rest
 }: EventBlockProps) {
+  const colorVar = color
+    ? ({ "--ds-event-color": color } as CSSProperties)
+    : undefined;
   return (
     <div
       className={"ds-event" + (className ? " " + className : "")}
-      style={{ background: color ?? "var(--ds-event-default)", ...style }}
+      style={{ ...colorVar, ...style }}
       {...rest}
     >
       <span className="ds-event__label">{label}</span>
