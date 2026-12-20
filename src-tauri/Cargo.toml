@@ -27,3 +27,5 @@ log = "0.4"
 ureq = { version = "2", default-features = false, features = ["json"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-log = "2"
+# 2.6+ 는 tauri 2.13 을 끌어온다. 프레임워크 업그레이드는 별도로 하기 위해 2.5 에 묶어 둔다.
+tauri-plugin-autostart = "~2.5.1"

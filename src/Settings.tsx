@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import "./Settings.css";
 import { LlmSettingsSection } from "./LlmSettingsSection";
+import { StartupSettingsSection } from "./StartupSettingsSection";
 
 export type AlignH = "left" | "center" | "right";
 export type AlignV = "top" | "center" | "bottom";
@@ -24,7 +25,7 @@ interface SettingsProps {
   onClose: () => void;
 }
 
-/** 설정 모달 — 일정 셀 텍스트 정렬, 로컬 LLM(선택). */
+/** 설정 모달 — 일정 셀 텍스트 정렬, 시작(자동 실행), 로컬 LLM(선택). */
 export function Settings({
   alignH,
   alignV,
@@ -95,6 +96,8 @@ export function Settings({
             <span className="ds-event__label">예시 일정</span>
           </div>
         </div>
+
+        <StartupSettingsSection />
 
         <LlmSettingsSection />
       </div>

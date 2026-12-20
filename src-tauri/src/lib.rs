@@ -46,6 +46,26 @@ fn client_log(window: tauri::WebviewWindow, level: String, message: String) {
     }
 }
 
+/// 로그인 시 자동 실행 여부.
+#[tauri::command]
+fn autostart_get(app: tauri::AppHandle) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+}
+
+/// 로그인 시 자동 실행을 켜거나 끈다(macOS: ~/Library/LaunchAgents). 바뀐 뒤 상태를 돌려준다.
+#[tauri::command]
+fn autostart_set(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let al = app.autolaunch();
+    if enabled { al.enable() } else { al.disable() }.map_err(|e| e.to_string())?;
+    log::info!("로그인 시 자동 실행: {}", if enabled { "켬" } else { "끔" });
+    al.is_enabled().map_err(|e| e.to_string())
+}
+
+/// 로그인 자동 실행으로 켜졌을 때 붙는 인자. 이때는 창 없이 트레이에서만 시작한다.
+const AUTOSTART_ARG: &str = "--autostart";
+
 /// 위젯에서 호출 — 숨겨진 메인 창을 다시 띄운다.
 #[tauri::command]
 fn show_main_window(app: tauri::AppHandle) {
@@ -240,6 +260,11 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
+        // 로그인 시 자동 실행 — 기본은 꺼짐, 설정에서 켠다.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![AUTOSTART_ARG]),
+        ))
         .setup(|app| {
             install_panic_log();
             log::info!(
@@ -269,6 +294,15 @@ pub fn run() {
                     Some(e)
                 }
             };
+            // 로그인 자동 실행이면 창을 띄우지 않는다(트레이 아이콘으로 연다).
+            // 복구가 필요한 상태라면 사용자가 알아야 하므로 창을 그대로 둔다.
+            let from_login = std::env::args().any(|a| a == AUTOSTART_ARG);
+            if from_login && error.is_none() {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+                log::info!("로그인 자동 실행: 창 없이 시작");
+            }
             app.manage(StartupState { error });
             app.manage(paths);
 
@@ -344,6 +378,8 @@ pub fn run() {
             toggle_widget_window,
             show_main_window,
             client_log,
+            autostart_get,
+            autostart_set,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

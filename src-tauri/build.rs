@@ -4,6 +4,8 @@ fn main() {
     // 새 커맨드를 만들면 여기와 해당 창의 capability 에 함께 추가해야 한다.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "autostart_get",
+            "autostart_set",
             "client_log",
             "delete_event",
             "get_day_notes",

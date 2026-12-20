@@ -26,6 +26,8 @@
     "allow-open-folder",
     "allow-restart-app",
     "allow-toggle-widget-window",
-    "allow-client-log"
+    "allow-client-log",
+    "allow-autostart-get",
+    "allow-autostart-set"
   ]
 }

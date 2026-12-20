@@ -103,6 +103,15 @@ export function restartApp(): Promise<void> {
   return invoke("restart_app");
 }
 
+export function autostartGet(): Promise<boolean> {
+  return invoke("autostart_get");
+}
+
+/** 바뀐 뒤의 실제 상태를 돌려준다. */
+export function autostartSet(enabled: boolean): Promise<boolean> {
+  return invoke("autostart_set", { enabled });
+}
+
 /** 웹뷰 오류를 앱 로그 파일로. 실패해도 조용히 넘어간다. */
 export function clientLog(level: "info" | "warn" | "error", message: string): void {
   invoke("client_log", { level, message }).catch(() => {});
