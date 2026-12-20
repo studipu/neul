@@ -3,6 +3,7 @@ import "./Settings.css";
 import { LlmSettingsSection } from "./LlmSettingsSection";
 import { StartupSettingsSection } from "./StartupSettingsSection";
 import { CategorySettingsSection } from "./CategorySettingsSection";
+import { GcalSettingsSection } from "./GcalSettingsSection";
 
 export type AlignH = "left" | "center" | "right";
 export type AlignV = "top" | "center" | "bottom";
@@ -106,6 +107,8 @@ export function Settings({
         <StartupSettingsSection />
 
         <LlmSettingsSection onCategoriesChanged={onCategoriesChanged} />
+
+        <GcalSettingsSection />
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ import type {
   CategorySuggestion,
   DayNoteDto,
   EventDto,
+  GcalStatus,
   LlmCandidate,
   LlmCommitItem,
   LlmSettings,
@@ -165,4 +166,32 @@ export function autostartSet(enabled: boolean): Promise<boolean> {
 /** 웹뷰 오류를 앱 로그 파일로. 실패해도 조용히 넘어간다. */
 export function clientLog(level: "info" | "warn" | "error", message: string): void {
   invoke("client_log", { level, message }).catch(() => {});
+}
+
+// ── 구글 캘린더 연동 (선택) ─────────────────────────────────
+
+export function gcalStatus(): Promise<GcalStatus> {
+  return invoke("gcal_status");
+}
+
+/** 보안 비밀은 값이 있을 때만 키체인에 저장된다(null 이면 그대로). */
+export function gcalSaveSettings(
+  clientId: string,
+  clientSecret: string | null,
+  syncFrom: string
+): Promise<GcalStatus> {
+  return invoke("gcal_save_settings", { clientId, clientSecret, syncFrom });
+}
+
+/** 브라우저에서 구글 로그인 → 연결 → 첫 동기화(최대 5분 기다림). */
+export function gcalConnect(): Promise<GcalStatus> {
+  return invoke("gcal_connect");
+}
+
+export function gcalSyncNow(): Promise<GcalStatus> {
+  return invoke("gcal_sync_now");
+}
+
+export function gcalDisconnect(): Promise<GcalStatus> {
+  return invoke("gcal_disconnect");
 }

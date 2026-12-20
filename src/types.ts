@@ -140,3 +140,16 @@ export interface BackupInfo {
   /** epoch ms */
   modified: number;
 }
+
+/** 설정 > 구글 캘린더 연동 상태 (비밀 값은 오지 않는다). */
+export interface GcalStatus {
+  client_id: string;
+  has_secret: boolean;
+  connected: boolean;
+  sync_from: string;
+  calendar_ready: boolean;
+  last_sync_at: number | null;
+  last_error: string | null;
+  pending: number;
+  syncing: boolean;
+}

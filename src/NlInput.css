@@ -296,3 +296,8 @@
 .cz-actions .cz-apply {
   margin-left: 0;
 }
+
+.llm-input--date {
+  flex: none;
+  width: 140px;
+}

@@ -48,7 +48,7 @@ npm run check:commands  # Tauri 커맨드 권한 정합성
 ### DB 마이그레이션·복구
 
 `meta.schema_version`으로 관리하고 단계는 `db.rs`의 `MIGRATIONS` 목록에 있다
-(v2: 30분 → 15분 블록 ×2, v3: `events.important` 정식화, v4: 15분 → 5분 블록 ×3, v5: `categories` 표 + 기본 카테고리). 낡은 DB를 열면 **`backups/`에
+(v2: 30분 → 15분 블록 ×2, v3: `events.important` 정식화, v4: 15분 → 5분 블록 ×3, v5: `categories` 표 + 기본 카테고리, v6: `gcal_map` 표 — 구글 캘린더로 보낸 기록). 낡은 DB를 열면 **`backups/`에
 백업을 만든 뒤** 단계마다 한 트랜잭션으로 올리고, 앞뒤로 `PRAGMA quick_check`를 한다.
 백업이 실패하면 아무것도 바꾸지 않는다.
 
@@ -66,6 +66,15 @@ npm run check:commands  # Tauri 커맨드 권한 정합성
 - 창마다 부를 수 있는 커맨드를 나눈다(`src-tauri/capabilities/main.json`, `widget.json`).
   커맨드를 추가하면 `src-tauri/build.rs` 목록과 해당 창의 capability에 함께 넣고
   `npm run check:commands`로 확인한다.
+- 외부 전송은 **구글 캘린더 연동**(선택, 기본 꺼짐)뿐이다. 연결하지 않으면 네트워크를 쓰지 않고,
+  토큰·보안 비밀은 키체인에 둔다.
+
+### 구글 캘린더 연동 (선택)
+
+설정 → **구글 캘린더 연동**에서 구글 계정을 연결하면, 늘의 일정이 구글 계정의 **"늘" 캘린더**로
+한 방향으로 보내져 휴대폰 구글 캘린더에서 보인다(구글에서 고친 내용은 가져오지 않음).
+저장·수정·삭제 후 몇 초 안에, 그리고 10분마다 다시 맞춘다. 권한은 늘이 만든 캘린더만 다루는
+`calendar.app.created` 하나다. 구글 클라우드 설정 방법: `docs/구글-캘린더-연동.md`.
 
 ### 로컬 LLM 자연어 입력 (선택)
 
@@ -142,6 +151,7 @@ src/                      React 프론트
   lib/palette.ts          카테고리·활동 색 팔레트
   lib/month.ts            월간 달력 날짜 계산
   LlmSettingsSection.tsx  설정 > 로컬 LLM (사용 여부·모델·주소·시간 제한)
+  GcalSettingsSection.tsx 설정 > 구글 캘린더 연동
   lib/api.ts              Tauri 커맨드 래퍼
   lib/time.ts             5분 블록 시간 모델 (§4, time.rs 와 같은 값)
   lib/grid.ts             화면 줄 단위(5/15/30/60분)·줄 스냅
@@ -157,6 +167,7 @@ src-tauri/src/
   commands.rs             Tauri 커맨드 (경계면)
   categories.rs           카테고리 CRUD·활동 색/카테고리 지정
   classify.rs             LLM 카테고리 분류: 새 제목 자동 지정(뒤에서)·한꺼번에 제안
+  gcal.rs                 구글 캘린더 한 방향 연동: OAuth(PKCE)·키체인·상태 비교 동기화
   lib.rs                  앱 부트스트랩
 ```
 
