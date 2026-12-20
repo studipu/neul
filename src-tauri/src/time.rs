@@ -1,11 +1,13 @@
-//! 시간 모델 — 15분 고정 블록 (설계문서 §4).
+//! 시간 모델 — 5분 저장 블록 (설계문서 §4).
+//!
+//! 저장은 5분 블록이고, 화면의 칸 단위(5/15/30/60분)는 프론트가 정한다(src/lib/grid.ts).
 //!
 //! 하루를 `BLOCKS_PER_DAY`개의 칸으로 나눈다. 블록 인덱스 0 = 00:00.
 //! 블록 길이를 바꿀 일이 생기면 이 파일의 `BLOCK_MINUTES`만 고친다
 //! (기존 데이터는 db.rs 의 마이그레이션으로 변환).
 
 /// 한 블록의 길이(분).
-pub const BLOCK_MINUTES: i64 = 15;
+pub const BLOCK_MINUTES: i64 = 5;
 /// 하루 블록 수 (0..BLOCKS_PER_DAY-1).
 pub const BLOCKS_PER_DAY: i64 = 24 * 60 / BLOCK_MINUTES;
 
@@ -14,7 +16,7 @@ pub fn valid_range(start_block: i64, span: i64) -> bool {
     start_block >= 0 && span >= 1 && start_block + span <= BLOCKS_PER_DAY
 }
 
-/// "HH:MM" -> 블록 인덱스. 형식이 틀리거나 블록 경계(15분)가 아니면 오류 문구.
+/// "HH:MM" -> 블록 인덱스. 형식이 틀리거나 블록 경계(5분)가 아니면 오류 문구.
 pub fn hhmm_to_block(s: &str) -> Result<i64, String> {
     let s = s.trim();
     let (h, m) = s
@@ -57,20 +59,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn day_has_96_quarter_hour_blocks() {
-        assert_eq!(BLOCK_MINUTES, 15);
-        assert_eq!(BLOCKS_PER_DAY, 96);
+    fn day_has_288_five_minute_blocks() {
+        assert_eq!(BLOCK_MINUTES, 5);
+        assert_eq!(BLOCKS_PER_DAY, 288);
     }
 
     #[test]
-    fn hhmm_round_trips_on_quarter_hours() {
+    fn hhmm_round_trips_on_five_minutes() {
         assert_eq!(hhmm_to_block("00:00"), Ok(0));
-        assert_eq!(hhmm_to_block("09:00"), Ok(36));
-        assert_eq!(hhmm_to_block("09:15"), Ok(37));
-        assert_eq!(hhmm_to_block("9:45"), Ok(39));
-        assert_eq!(hhmm_to_block("23:45"), Ok(95));
-        assert_eq!(block_to_hhmm(37), "09:15");
-        assert_eq!(block_to_hhmm(96), "24:00");
+        assert_eq!(hhmm_to_block("09:00"), Ok(108));
+        assert_eq!(hhmm_to_block("09:15"), Ok(111));
+        assert_eq!(hhmm_to_block("9:10"), Ok(110));
+        assert_eq!(hhmm_to_block("23:55"), Ok(287));
+        assert_eq!(block_to_hhmm(111), "09:15");
+        assert_eq!(block_to_hhmm(288), "24:00");
         for b in 0..BLOCKS_PER_DAY {
             assert_eq!(hhmm_to_block(&block_to_hhmm(b)), Ok(b));
         }
@@ -78,7 +80,7 @@ mod tests {
 
     #[test]
     fn rejects_off_boundary_and_bad_times() {
-        assert!(hhmm_to_block("09:10").unwrap_err().contains("15분 경계"));
+        assert!(hhmm_to_block("09:12").unwrap_err().contains("5분 경계"));
         assert!(hhmm_to_block("24:00").is_err());
         assert!(hhmm_to_block("12:60").is_err());
         assert!(hhmm_to_block("noon").is_err());
@@ -87,9 +89,11 @@ mod tests {
 
     #[test]
     fn minutes_convert_to_spans() {
-        assert_eq!(minutes_to_span(15), Ok(1));
-        assert_eq!(minutes_to_span(90), Ok(6));
-        assert!(minutes_to_span(20).is_err());
+        assert_eq!(minutes_to_span(5), Ok(1));
+        assert_eq!(minutes_to_span(15), Ok(3));
+        assert_eq!(minutes_to_span(40), Ok(8));
+        assert_eq!(minutes_to_span(90), Ok(18));
+        assert!(minutes_to_span(22).is_err());
         assert!(minutes_to_span(0).is_err());
         assert!(minutes_to_span(-15).is_err());
     }
@@ -97,9 +101,9 @@ mod tests {
     #[test]
     fn ranges_stay_within_one_day() {
         assert!(valid_range(0, 1));
-        assert!(valid_range(95, 1));
-        assert!(valid_range(90, 6));
-        assert!(!valid_range(95, 2), "자정을 넘기면 안 됨");
+        assert!(valid_range(287, 1));
+        assert!(valid_range(270, 18));
+        assert!(!valid_range(287, 2), "자정을 넘기면 안 됨");
         assert!(!valid_range(-1, 1));
         assert!(!valid_range(10, 0));
     }

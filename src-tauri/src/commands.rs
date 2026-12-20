@@ -441,27 +441,27 @@ mod tests {
     #[test]
     fn commit_saves_with_llm_source() {
         let c = db();
-        let ids = commit_llm_items(&c, &[item("2026-12-21", 36, 4, "보고서"), item("2026-12-21", 52, 2, "운동")], today()).unwrap();
+        let ids = commit_llm_items(&c, &[item("2026-12-21", 108, 12, "보고서"), item("2026-12-21", 156, 6, "운동")], today()).unwrap();
         assert_eq!(ids.len(), 2);
         let (src, wd, sb, sp): (String, i64, i64, i64) = c
             .query_row("SELECT source, weekday, start_block, span FROM events WHERE label='보고서'", [], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
             })
             .unwrap();
-        assert_eq!((src.as_str(), wd, sb, sp), ("llm", 0, 36, 4));
+        assert_eq!((src.as_str(), wd, sb, sp), ("llm", 0, 108, 12));
     }
 
     #[test]
     fn commit_is_all_or_nothing() {
         let c = db();
-        commit_llm_items(&c, &[item("2026-12-21", 48, 4, "점심")], today()).unwrap();
+        commit_llm_items(&c, &[item("2026-12-21", 144, 12, "점심")], today()).unwrap();
         // 두 번째가 기존 점심과 겹침 → 첫 번째도 저장되지 않아야 함
-        let e = commit_llm_items(&c, &[item("2026-12-21", 36, 4, "보고서"), item("2026-12-21", 50, 2, "통화")], today()).unwrap_err();
+        let e = commit_llm_items(&c, &[item("2026-12-21", 108, 12, "보고서"), item("2026-12-21", 150, 6, "통화")], today()).unwrap_err();
         assert!(e.contains("겹쳐"), "{e}");
         assert_eq!(count(&c), 1);
         // 범위 밖 / 서로 겹침도 거부
-        assert!(commit_llm_items(&c, &[item("2026-12-21", 95, 2, "x")], today()).is_err());
-        assert!(commit_llm_items(&c, &[item("2026-12-22", 10, 4, "a"), item("2026-12-22", 12, 2, "b")], today()).is_err());
+        assert!(commit_llm_items(&c, &[item("2026-12-21", 287, 2, "x")], today()).is_err());
+        assert!(commit_llm_items(&c, &[item("2026-12-22", 30, 12, "a"), item("2026-12-22", 36, 6, "b")], today()).is_err());
         assert!(commit_llm_items(&c, &[], today()).is_err());
         assert_eq!(count(&c), 1);
     }

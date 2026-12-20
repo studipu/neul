@@ -1,9 +1,10 @@
-// 15분 고정 블록 시간 모델 + 주(week) 날짜 유틸.
+// 5분 저장 블록 시간 모델 + 주(week) 날짜 유틸.
 // Rust 쪽 src-tauri/src/time.rs 와 값이 같아야 한다.
+// 화면 한 줄이 몇 분인지(5/15/30/60분)는 저장과 별개로 lib/grid.ts 가 정한다.
 
-export const BLOCK_MINUTES = 15;
-export const BLOCKS_PER_HOUR = 60 / BLOCK_MINUTES; // 4
-export const BLOCKS_PER_DAY = 24 * BLOCKS_PER_HOUR; // 96 (0..95)
+export const BLOCK_MINUTES = 5;
+export const BLOCKS_PER_HOUR = 60 / BLOCK_MINUTES; // 12
+export const BLOCKS_PER_DAY = 24 * BLOCKS_PER_HOUR; // 288 (0..287)
 
 /** 시·분 -> 블록 인덱스 (분은 블록 경계로 내림). */
 export function timeToBlock(hours: number, minutes = 0): number {

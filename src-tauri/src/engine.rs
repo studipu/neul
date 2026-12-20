@@ -211,10 +211,10 @@ mod tests {
         assert_eq!(res.candidates[0].label, "새루틴", "최근 습관이 더 무거워야 함");
     }
 
-    /// 30분 시절 기록으로 나온 추천이 15분 마이그레이션 뒤에도 같은 시각·길이로
-    /// 그대로 나와야 한다(블록 번호와 span 만 두 배).
+    /// 30분 시절 기록으로 나온 추천이 마이그레이션(30분 → 15분 → 5분) 뒤에도 같은
+    /// 시각·길이로 그대로 나와야 한다(블록 번호와 span 만 여섯 배).
     #[test]
-    fn suggestions_survive_15min_migration() {
+    fn suggestions_survive_block_migrations() {
         let conn = mem_db();
         conn.execute("UPDATE meta SET value = '1' WHERE key = 'schema_version'", [])
             .unwrap();
@@ -234,22 +234,22 @@ mod tests {
         crate::db::migrate(&conn).unwrap();
         rebuild_stats(&conn, today()).unwrap();
 
-        for (before, wd, b15) in [(&before_meet, 0, 36), (&before_lunch, 0, 48), (&before_amb, 2, 72)] {
-            let after = suggest_cell(&conn, wd, b15, today()).unwrap();
+        for (before, wd, b5) in [(&before_meet, 0, 108), (&before_lunch, 0, 144), (&before_amb, 2, 216)] {
+            let after = suggest_cell(&conn, wd, b5, today()).unwrap();
             assert_eq!(after.show, before.show);
             assert_eq!(after.candidates.len(), before.candidates.len());
             for (a, b) in after.candidates.iter().zip(&before.candidates) {
                 assert_eq!(a.label, b.label);
-                assert_eq!(a.span, b.span * 2, "길이(분)는 같아야 함");
+                assert_eq!(a.span, b.span * 6, "길이(분)는 같아야 함");
                 assert!((a.confidence - b.confidence).abs() < 1e-12);
                 assert_eq!(a.count, b.count);
             }
         }
-        let meet = suggest_cell(&conn, 0, 36, today()).unwrap();
+        let meet = suggest_cell(&conn, 0, 108, today()).unwrap();
         assert!(meet.show);
         assert_eq!(meet.candidates[0].label, "팀 회의");
-        assert_eq!(meet.candidates[0].span, 6, "90분 = 15분 블록 6칸");
-        // 옛 블록 번호(18 = 이제 04:30)에는 아무 추천도 남지 않는다.
+        assert_eq!(meet.candidates[0].span, 18, "90분 = 5분 블록 18칸");
+        // 옛 블록 번호(18 = 이제 01:30)에는 아무 추천도 남지 않는다.
         assert!(suggest_cell(&conn, 0, 18, today()).unwrap().candidates.is_empty());
     }
 

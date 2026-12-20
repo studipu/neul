@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 /// - 1: 30분 블록 (start_block 0..47)
 /// - 2: 15분 블록 (start_block 0..95) — v1 데이터는 start_block·span ×2
 /// - 3: events.important 컬럼을 정식 마이그레이션으로 (예전엔 ALTER 를 매번 시도)
-pub const SCHEMA_VERSION: i64 = 3;
+/// - 4: 5분 블록 (start_block 0..287) — v3 데이터는 start_block·span ×3.
+///   화면 칸 단위(5/15/30/60분)는 저장과 분리돼 프론트에서 고른다.
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// 마이그레이션 한 단계: `to - 1` → `to`.
 struct Migration {
@@ -21,6 +23,7 @@ struct Migration {
 const MIGRATIONS: &[Migration] = &[
     Migration { to: 2, name: "30분 → 15분 블록", run: migrate_30min_to_15min },
     Migration { to: 3, name: "events.important 컬럼", run: ensure_important_column },
+    Migration { to: 4, name: "15분 → 5분 블록", run: migrate_15min_to_5min },
 ];
 
 /// DB를 열 수 없는 이유. 프론트의 복구 화면이 종류별로 안내한다.
@@ -175,6 +178,21 @@ fn migrate_30min_to_15min(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute("UPDATE cell_stats SET block = block * 2", [])?;
     conn.execute(
         "UPDATE duration_stats SET block = block * 2, span = span * 2",
+        [],
+    )?;
+    Ok(())
+}
+
+/// v3 -> v4: 15분 블록을 5분 블록으로. 시각·길이는 그대로이고 인덱스만 세 배.
+/// 소프트 삭제된 행과 통계 캐시도 같은 규칙으로 바꾼다(v1 -> v2 와 같은 방식).
+fn migrate_15min_to_5min(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE events SET start_block = start_block * 3, span = span * 3",
+        [],
+    )?;
+    conn.execute("UPDATE cell_stats SET block = block * 3", [])?;
+    conn.execute(
+        "UPDATE duration_stats SET block = block * 3, span = span * 3",
         [],
     )?;
     Ok(())
@@ -394,8 +412,8 @@ pub(crate) fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
             id          TEXT PRIMARY KEY,
             date        TEXT    NOT NULL,        -- YYYY-MM-DD
             weekday     INTEGER NOT NULL,        -- 0=월 .. 6=일
-            start_block INTEGER NOT NULL,        -- 0..95 (15분 블록, time.rs)
-            span        INTEGER NOT NULL,        -- 15분 블록 수
+            start_block INTEGER NOT NULL,        -- 0..287 (5분 블록, time.rs)
+            span        INTEGER NOT NULL,        -- 5분 블록 수
             activity_id TEXT    NOT NULL REFERENCES activities(id),
             label       TEXT    NOT NULL,
             tags        TEXT    NOT NULL DEFAULT '[]',
@@ -607,11 +625,12 @@ mod tests {
 
         migrate(&conn).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
-        assert_eq!(blocks_of(&conn, "a"), (36, 6), "09:00 = 15분 블록 36, 90분 = 6칸");
-        assert_eq!(blocks_of(&conn, "b"), (0, 2));
-        assert_eq!(blocks_of(&conn, "c"), (94, 2));
-        assert_eq!(blocks_of(&conn, "d"), (40, 4));
-        // 변환 후에도 모든 일정이 하루(96칸) 안에 있다.
+        // v1(30분) → v2(×2) → v4(×3): 인덱스 ×6, 시각·길이는 그대로
+        assert_eq!(blocks_of(&conn, "a"), (108, 18), "09:00 = 5분 블록 108, 90분 = 18칸");
+        assert_eq!(blocks_of(&conn, "b"), (0, 6));
+        assert_eq!(blocks_of(&conn, "c"), (282, 6));
+        assert_eq!(blocks_of(&conn, "d"), (120, 12));
+        // 변환 후에도 모든 일정이 하루(288칸) 안에 있다.
         let bad: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM events WHERE start_block + span > ?1",
@@ -623,7 +642,7 @@ mod tests {
 
         // 다시 불러도 두 번 곱해지지 않는다.
         migrate(&conn).unwrap();
-        assert_eq!(blocks_of(&conn, "a"), (36, 6));
+        assert_eq!(blocks_of(&conn, "a"), (108, 18));
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 4, "행 수가 그대로여야 함");
     }
@@ -667,7 +686,7 @@ mod tests {
 
         let conn = open(&path, &bdir).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
-        assert_eq!(blocks_of(&conn, "a"), (36, 6));
+        assert_eq!(blocks_of(&conn, "a"), (108, 18));
 
         // 백업 파일은 backups/ 에 하나, 내용은 변환 전(v1, 30분) 그대로.
         let backups = names_in(&bdir);
@@ -681,7 +700,7 @@ mod tests {
 
         // 다시 열면 마이그레이션도 백업도 일어나지 않는다.
         let conn = open(&path, &bdir).unwrap();
-        assert_eq!(blocks_of(&conn, "a"), (36, 6));
+        assert_eq!(blocks_of(&conn, "a"), (108, 18));
         assert_eq!(names_in(&bdir).len(), 1);
         drop(conn);
         std::fs::remove_dir_all(&dir).ok();
@@ -709,13 +728,13 @@ mod tests {
             .unwrap();
         }
         let conn = open(&path, &dir.join("backups")).unwrap();
-        assert_eq!(schema_version(&conn).unwrap(), 3);
+        assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
         let (start, imp): (i64, i64) = conn
             .query_row("SELECT start_block, important FROM events WHERE id = 'e'", [], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })
             .unwrap();
-        assert_eq!((start, imp), (36, 0), "15분 블록은 그대로, important 는 0");
+        assert_eq!((start, imp), (108, 0), "15분 블록 36 → 5분 블록 108, important 는 0");
         drop(conn);
         std::fs::remove_dir_all(&dir).ok();
     }

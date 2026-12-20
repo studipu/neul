@@ -1,7 +1,7 @@
 //! LLM 레이어 (설계문서 §2.2, §10) — 선택 기능.
 //!
 //! - 자동완성(Tab 고스트)은 engine.rs 의 패턴 엔진이 맡는다. 이 모듈은 쓰지 않는다.
-//! - 자연어 문장을 15분 블록 일정 "후보"로 바꾸는 일만 한다. 저장은 사용자가
+//! - 자연어 문장을 5분 블록 일정 "후보"로 바꾸는 일만 한다. 저장은 사용자가
 //!   확인한 뒤 commands.rs 의 llm_commit 이 다시 검증하고 나서 한다.
 //! - Provider 는 Ollama(HTTP). 접속 주소는 loopback(localhost/127.0.0.1/::1)만
 //!   허용해 외부 인터넷으로는 아무것도 보내지 않는다.
@@ -108,8 +108,8 @@ pub fn output_schema() -> Value {
                     "type": "object",
                     "properties": {
                         "date": { "type": "string", "description": "YYYY-MM-DD" },
-                        "start": { "type": "string", "description": "HH:MM, 24시간제, 분은 00/15/30/45" },
-                        "duration_minutes": { "type": "integer", "description": "15의 배수" },
+                        "start": { "type": "string", "description": "HH:MM, 24시간제, 분은 5의 배수" },
+                        "duration_minutes": { "type": "integer", "description": "5의 배수" },
                         "label": { "type": "string" }
                     },
                     "required": ["date", "start", "duration_minutes", "label"]
@@ -126,7 +126,7 @@ pub fn system_prompt() -> String {
         "너는 한국어 일정 문장을 일정 목록 JSON으로 바꾸는 변환기다.\n\
          규칙:\n\
          - 출력은 {{\"events\":[{{\"date\":\"YYYY-MM-DD\",\"start\":\"HH:MM\",\"duration_minutes\":정수,\"label\":\"짧은 활동명\"}}]}} 형식의 JSON 하나뿐이다.\n\
-         - 시각은 24시간제이고 분은 반드시 00, 15, 30, 45 중 하나다. 길이는 {BLOCK_MINUTES}분의 배수다.\n\
+         - 시각은 24시간제이고 분은 {BLOCK_MINUTES}의 배수다(예: 00, 05, 10, 15, … 55). 길이도 {BLOCK_MINUTES}분의 배수다.\n\
          - 날짜는 아래 '날짜 표'에서 고른다. '내일', '모레', '금요일' 같은 말은 날짜 표로 바꾼다.\n\
          - '오전'만 있으면 09:00, '오후'만 있으면 14:00, '저녁'은 19:00 무렵으로 잡는다.\n\
          - '점심 후', '회의 끝나고'처럼 다른 일정에 기대는 말은 '기존 일정'과 같은 문장 안의 앞 일정을 보고, 그 끝난 시각부터 시작한다. 점심 일정이 없으면 점심을 12:00~13:00으로 본다.\n\
@@ -553,10 +553,10 @@ mod tests {
             today(),
         );
         assert!(out.iter().all(|c| c.error.is_none()), "{out:?}");
-        assert_eq!((out[0].start_block, out[0].span), (Some(36), Some(4)));
+        assert_eq!((out[0].start_block, out[0].span), (Some(108), Some(12)));
         assert_eq!(out[0].weekday, Some(0)); // 월
         assert_eq!(out[0].end.as_deref(), Some("10:00"));
-        assert_eq!((out[1].start_block, out[1].span), (Some(53), Some(2)));
+        assert_eq!((out[1].start_block, out[1].span), (Some(159), Some(6)));
         assert_eq!(out[1].label, "운동");
     }
 
@@ -564,8 +564,8 @@ mod tests {
     fn flags_out_of_range_and_off_boundary() {
         let out = validate(
             vec![
-                raw("2026-12-21", "09:10", 60, "a"),  // 15분 경계 아님
-                raw("2026-12-21", "09:00", 50, "b"),  // 길이가 15분 배수 아님
+                raw("2026-12-21", "09:12", 60, "a"),  // 5분 경계 아님
+                raw("2026-12-21", "09:00", 52, "b"),  // 길이가 5분 배수 아님
                 raw("2026-12-21", "23:30", 60, "c"),  // 자정 넘김
                 raw("2026-12-21", "25:00", 30, "d"),  // 없는 시각
                 raw("2027-12-31", "09:00", 30, "e"),  // 1년 넘게 뒤
@@ -579,8 +579,8 @@ mod tests {
         );
         let errs: Vec<_> = out.iter().map(|c| c.error.clone().unwrap_or_default()).collect();
         assert!(out.iter().all(|c| c.error.is_some() && c.start_block.is_none()), "{errs:?}");
-        assert!(errs[0].contains("15분 경계"));
-        assert!(errs[1].contains("15분 단위"));
+        assert!(errs[0].contains("5분 경계"));
+        assert!(errs[1].contains("5분 단위"));
         assert!(errs[2].contains("하루"));
         assert!(errs[4].contains("범위"));
         assert!(errs[6].contains("YYYY-MM-DD"));
@@ -590,8 +590,8 @@ mod tests {
     fn flags_overlaps_with_existing_and_each_other() {
         let existing = vec![Existing {
             date: "2026-12-21".into(),
-            start_block: 48, // 12:00
-            span: 4,         // ~13:00
+            start_block: 144, // 12:00
+            span: 12,         // ~13:00
             label: "점심".into(),
         }];
         let out = validate(
@@ -639,7 +639,7 @@ mod tests {
         let p = user_prompt(
             "내일 오전에 보고서 1시간",
             at(today(), 11, 0),
-            &[Existing { date: "2026-12-21".into(), start_block: 48, span: 4, label: "점심".into() }],
+            &[Existing { date: "2026-12-21".into(), start_block: 144, span: 12, label: "점심".into() }],
         );
         assert!(p.contains("2026-12-20 (일)"));
         assert!(p.contains("2026-12-21 (월) 내일"));
@@ -694,7 +694,7 @@ mod tests {
         let raw = request_events(&settings_for(addr, 10), "내일 오전에 보고서 1시간", at(today(), 11, 0), &[]).unwrap();
         let out = validate(raw, &[], today());
         assert_eq!(out.len(), 1);
-        assert_eq!((out[0].start_block, out[0].span), (Some(36), Some(4)));
+        assert_eq!((out[0].start_block, out[0].span), (Some(108), Some(12)));
         let sent: Value = serde_json::from_str(&h.join().unwrap()).unwrap();
         assert_eq!(sent["model"], "qwen3:4b");
         assert_eq!(sent["think"], false);
@@ -761,7 +761,7 @@ mod tests {
         let model = std::env::var("SA_LIVE_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.into());
         let s = LlmSettings { enabled: true, model, ..Default::default() };
         let now = at(today(), 11, 0); // 2026-12-20(일) 11:00
-        let existing = vec![Existing { date: "2026-12-21".into(), start_block: 48, span: 4, label: "점심".into() }];
+        let existing = vec![Existing { date: "2026-12-21".into(), start_block: 144, span: 12, label: "점심".into() }];
         for text in [
             "내일 오전에 보고서 1시간, 점심 후 운동 30분",
             "모레 오후 3시 치과 45분",

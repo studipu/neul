@@ -12,9 +12,9 @@ pub struct EventDto {
     pub date: String,
     /// 0=월 .. 6=일 (date에서 파생)
     pub weekday: i64,
-    /// 0..95 (15분 단위 블록 인덱스, time.rs 참조)
+    /// 0..287 (5분 단위 블록 인덱스, time.rs 참조)
     pub start_block: i64,
-    /// 차지하는 15분 블록 수
+    /// 차지하는 5분 블록 수
     pub span: i64,
     pub activity_id: String,
     /// 표시용 원문 라벨

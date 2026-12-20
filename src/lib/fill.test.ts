@@ -43,7 +43,7 @@ describe("planFill", () => {
   });
 
   it("하루를 넘거나 길이가 0이면 막는다", () => {
-    const out = planFill([src("2026-12-21", 94, 4), src("2026-12-21", 10, 0)], []);
+    const out = planFill([src("2026-12-21", 286, 4), src("2026-12-21", 10, 0)], []);
     expect(out.every((o) => o.conflict === "하루 범위를 벗어남")).toBe(true);
   });
 
