@@ -7,6 +7,7 @@ import type { EventDto } from "./types";
 import {
   blockToTime,
   mondayOf,
+  nowBlock,
   toISO,
   WEEKDAY_LABELS,
   weekdayIndex,
@@ -92,7 +93,7 @@ export function Widget() {
     };
   }, [wd]);
 
-  const nowBlock = now.getHours() * 2 + Math.floor(now.getMinutes() / 30);
+  const curBlock = nowBlock(now);
 
   const items = useMemo(() => {
     const sorted = [...events].sort((a, b) => a.start_block - b.start_block);
@@ -100,14 +101,14 @@ export function Widget() {
     return sorted.map((e) => {
       const end = e.start_block + e.span;
       let status: Status;
-      if (nowBlock >= e.start_block && nowBlock < end) status = "now";
-      else if (end <= nowBlock) status = "past";
+      if (curBlock >= e.start_block && curBlock < end) status = "now";
+      else if (end <= curBlock) status = "past";
       else status = "upcoming";
       const isNext = status === "upcoming" && !nextMarked;
       if (isNext) nextMarked = true;
       return { e, status, isNext };
     });
-  }, [events, nowBlock]);
+  }, [events, curBlock]);
 
   // 창 크기를 내용 높이에 맞춘다(네이티브 위젯처럼 빈 박스 없이).
   useEffect(() => {

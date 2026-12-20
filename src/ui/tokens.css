@@ -44,7 +44,7 @@
   --ds-font-xs: 12px;
 
   /* metrics */
-  --ds-row-h: 28px; /* height of one 30-minute block */
+  --ds-row-h: 18px; /* height of one 15-minute block */
 
   font-family: var(--ds-font);
 }

@@ -4,7 +4,7 @@ export interface EventDto {
   id: string;
   date: string; // YYYY-MM-DD
   weekday: number; // 0=월 .. 6=일
-  start_block: number; // 0..47
+  start_block: number; // 0..95 (15분 블록)
   span: number;
   activity_id: string;
   label: string;

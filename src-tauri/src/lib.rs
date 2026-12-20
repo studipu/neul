@@ -2,6 +2,7 @@ mod commands;
 mod db;
 mod engine;
 mod models;
+mod time;
 
 use commands::AppState;
 use std::sync::Mutex;
@@ -95,7 +96,8 @@ pub fn run() {
                 .expect("앱 데이터 디렉터리를 찾을 수 없습니다");
             std::fs::create_dir_all(&dir)?;
             let db_path = dir.join("schedule.db");
-            let conn = db::open(&db_path).expect("DB 열기 실패");
+            // 스키마가 낡았으면 open() 이 DB 파일을 백업한 뒤 마이그레이션한다.
+            let conn = db::open(&db_path).map_err(|e| format!("DB 열기 실패: {e}"))?;
             // 시작 시 통계 캐시를 현재 날짜 기준으로 재계산.
             db::rebuild_stats(&conn, chrono::Local::now().date_naive()).ok();
             app.manage(AppState { db: Mutex::new(conn) });

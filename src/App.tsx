@@ -4,10 +4,13 @@ import * as api from "./lib/api";
 import type { EventDto, SuggestionResult } from "./types";
 import {
   addDays,
+  BLOCK_MINUTES,
+  BLOCKS_PER_DAY,
   blockToTime,
   fromISO,
   isHourStart,
   mondayOf,
+  timeToBlock,
   toISO,
   WEEKDAY_LABELS,
   weekDates,
@@ -46,12 +49,15 @@ async function toggleWidgetWindow() {
   }
 }
 
-const FULL_RANGE: [number, number] = [0, 47];
-const DAY_RANGE: [number, number] = [14, 46]; // 07:00 ~ 23:00
+const FULL_RANGE: [number, number] = [0, BLOCKS_PER_DAY - 1];
+// 07:00 ~ 23:30 (마지막 칸은 23:15~23:30)
+const DAY_RANGE: [number, number] = [timeToBlock(7), timeToBlock(23, 30) - 1];
+/** 15분 한 칸의 높이(px). 한 시간 = 4칸. */
+const ROW_HEIGHT = 18;
 
 interface Selected {
   col: number; // 0=월 .. 6=일
-  block: number; // 0..47
+  block: number; // 0..BLOCKS_PER_DAY-1
 }
 
 interface Editing {
@@ -138,7 +144,7 @@ function cellFromPoint(x: number, y: number): { col: number; block: number } | n
 }
 
 /** 외부(엑셀·텍스트 편집기)에서 복사한 문자열을 칸 목록으로 읽는다.
-   한 줄 = 30분 한 블록, 라벨 아래의 빈 줄은 그 라벨의 병합 연장으로 본다
+   한 줄 = 블록 하나(BLOCK_MINUTES), 라벨 아래의 빈 줄은 그 라벨의 병합 연장으로 본다
    (엑셀에서 세로 병합 셀을 복사하면 나오는 모양과 같다). */
 function parseClipText(text: string): { cells: ClipCell[]; len: number } | null {
   if (!text.trim()) return null;
@@ -165,7 +171,7 @@ export default function App() {
   const [showNotes, setShowNotes] = useState<boolean>(
     () => localStorage.getItem("showNotes") !== "false"
   );
-  const [selected, setSelected] = useState<Selected>({ col: 0, block: 18 });
+  const [selected, setSelected] = useState<Selected>({ col: 0, block: timeToBlock(9) });
   // 다중 선택의 고정 끝점(블록). null이면 단일 선택(헤드 = selected.block).
   const [anchor, setAnchor] = useState<number | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -1121,6 +1127,8 @@ export default function App() {
         noteCells={noteCells}
         visibleBlocks={visibleBlocks}
         rangeStart={rangeStart}
+        rowHeight={ROW_HEIGHT}
+        blockMinutes={BLOCK_MINUTES}
         formatTime={blockToTime}
         isHourStart={isHourStart}
         cellAt={cellAt}

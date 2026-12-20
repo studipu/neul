@@ -5,7 +5,8 @@
   border-radius: var(--ds-radius);
   border: 1px dashed var(--ds-ghost);
   background: var(--ds-accent-faint);
-  padding: 3px 6px;
+  padding: 2px 6px;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;

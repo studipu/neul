@@ -1,7 +1,28 @@
-// 30분 고정 블록 시간 모델 + 주(week) 날짜 유틸.
+// 15분 고정 블록 시간 모델 + 주(week) 날짜 유틸.
+// Rust 쪽 src-tauri/src/time.rs 와 값이 같아야 한다.
 
-export const BLOCK_MINUTES = 30;
-export const BLOCKS_PER_DAY = 48; // 0..47
+export const BLOCK_MINUTES = 15;
+export const BLOCKS_PER_HOUR = 60 / BLOCK_MINUTES; // 4
+export const BLOCKS_PER_DAY = 24 * BLOCKS_PER_HOUR; // 96 (0..95)
+
+/** 시·분 -> 블록 인덱스 (분은 블록 경계로 내림). */
+export function timeToBlock(hours: number, minutes = 0): number {
+  return hours * BLOCKS_PER_HOUR + Math.floor(minutes / BLOCK_MINUTES);
+}
+
+/** 지금 시각이 속한 블록. */
+export function nowBlock(d: Date): number {
+  return timeToBlock(d.getHours(), d.getMinutes());
+}
+
+/** 블록 수 -> "1시간 30분" 같은 길이 문구. */
+export function formatDuration(span: number): string {
+  const mins = span * BLOCK_MINUTES;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h && m) return `${h}시간 ${m}분`;
+  return h ? `${h}시간` : `${m}분`;
+}
 
 export const WEEKDAY_LABELS = ["월", "화", "수", "목", "금", "토", "일"];
 
@@ -15,7 +36,7 @@ export function blockToTime(block: number): string {
 
 /** 정시 여부(매시 00분) — 그리드 가로줄 강조용 */
 export function isHourStart(block: number): boolean {
-  return block % 2 === 0;
+  return block % BLOCKS_PER_HOUR === 0;
 }
 
 /** 로컬 기준 YYYY-MM-DD */

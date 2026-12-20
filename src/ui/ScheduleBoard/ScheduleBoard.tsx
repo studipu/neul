@@ -35,8 +35,10 @@ export interface ScheduleBoardProps<E extends ScheduleEntry = ScheduleEntry> {
   visibleBlocks: number[];
   /** First block index in `visibleBlocks`; used as the vertical origin. */
   rangeStart: number;
-  /** Pixel height of one block row. Defaults to the --ds-row-h token (28). */
+  /** Pixel height of one block row. Defaults to the --ds-row-h token (18). */
   rowHeight?: number;
+  /** Minutes per block, used for duration text (e.g. tooltips). Defaults to 15. */
+  blockMinutes?: number;
   /** block -> "HH:MM" for the time gutter. */
   formatTime: (block: number) => string;
   /** block -> whether it's an hour boundary (stronger grid line + a time label). */
@@ -79,7 +81,8 @@ export interface ScheduleBoardProps<E extends ScheduleEntry = ScheduleEntry> {
   onKeyDown?: (e: KeyboardEvent) => void;
 }
 
-const DEFAULT_ROW_H = 28;
+const DEFAULT_ROW_H = 18;
+const DEFAULT_BLOCK_MINUTES = 15;
 
 /** The week grid: sticky day headers, a time gutter, and one `DayColumn` per
    column with selection, ghost autocomplete, and inline editing. State lives
@@ -90,6 +93,7 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
   visibleBlocks,
   rangeStart,
   rowHeight = DEFAULT_ROW_H,
+  blockMinutes = DEFAULT_BLOCK_MINUTES,
   formatTime,
   isHourStart,
   cellAt,
@@ -190,6 +194,7 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
               visibleBlocks={visibleBlocks}
               rangeStart={rangeStart}
               rowHeight={rowHeight}
+              blockMinutes={blockMinutes}
               isHourStart={isHourStart}
               cellAt={cellAt}
               selected={selected}

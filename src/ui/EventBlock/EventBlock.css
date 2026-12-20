@@ -4,7 +4,7 @@
   left: 0;
   right: 0;
   border-radius: 0;
-  padding: 3px 6px;
+  padding: 2px 6px; /* 15분 한 칸(18px)에도 한 줄이 들어가도록 */
   overflow: hidden;
   cursor: pointer;
   background: var(--ds-event-color, var(--ds-event-default));

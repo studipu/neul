@@ -15,6 +15,8 @@ export interface DayColumnProps<E extends ScheduleEntry = ScheduleEntry> {
   visibleBlocks: number[];
   rangeStart: number;
   rowHeight: number;
+  /** Minutes per block (duration text). */
+  blockMinutes: number;
   isHourStart: (block: number) => boolean;
   cellAt: (col: number, block: number) => CellOccupant<E> | undefined;
   selected: SelectedCell;
@@ -62,6 +64,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
     visibleBlocks,
     rangeStart,
     rowHeight,
+    blockMinutes,
     isHourStart,
     cellAt,
     selected,
@@ -129,7 +132,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           color={ev.color}
           important={ev.important}
           style={{ top: top(ev.start_block), height: ev.span * rowHeight }}
-          title={`${ev.label} · ${ev.span * 30}분 (끌어서 이동, Ctrl+끌기로 복사)`}
+          title={`${ev.label} · ${ev.span * blockMinutes}분 (끌어서 이동, Ctrl+끌기로 복사)`}
           onMouseDown={(e) => {
             e.preventDefault();
             onSelect(ev.start_block);

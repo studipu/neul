@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn recurring_activity_is_suggested_with_its_span() {
         let conn = mem_db();
-        // 최근 4주 월요일 09:00(block 18) "팀 회의" 90분(span 3)
+        // 최근 4주 월요일 블록 18 "팀 회의" 3칸
         for date in ["2026-06-01", "2026-06-08", "2026-06-15", "2026-06-22"] {
             insert(&conn, "팀 회의", 0, 18, 3, date);
         }
@@ -209,6 +209,48 @@ mod tests {
         }
         let res = suggest_cell(&conn, 0, 20, today()).unwrap();
         assert_eq!(res.candidates[0].label, "새루틴", "최근 습관이 더 무거워야 함");
+    }
+
+    /// 30분 시절 기록으로 나온 추천이 15분 마이그레이션 뒤에도 같은 시각·길이로
+    /// 그대로 나와야 한다(블록 번호와 span 만 두 배).
+    #[test]
+    fn suggestions_survive_15min_migration() {
+        let conn = mem_db();
+        conn.execute("UPDATE meta SET value = '1' WHERE key = 'schema_version'", [])
+            .unwrap();
+        // 30분 블록: 월 09:00(18) 팀 회의 90분(3칸), 월 12:00(24) 점심 60분(2칸)
+        for date in ["2026-06-01", "2026-06-08", "2026-06-15", "2026-06-22"] {
+            insert(&conn, "팀 회의", 0, 18, 3, date);
+            insert(&conn, "점심", 0, 24, 2, date);
+        }
+        // 애매한 칸(고스트 비표시)도 비표시로 남아야 한다.
+        insert(&conn, "헬스", 2, 36, 2, "2026-06-16");
+        insert(&conn, "장보기", 2, 36, 2, "2026-06-09");
+
+        let before_meet = suggest_cell(&conn, 0, 18, today()).unwrap();
+        let before_lunch = suggest_cell(&conn, 0, 24, today()).unwrap();
+        let before_amb = suggest_cell(&conn, 2, 36, today()).unwrap();
+
+        crate::db::migrate(&conn).unwrap();
+        rebuild_stats(&conn, today()).unwrap();
+
+        for (before, wd, b15) in [(&before_meet, 0, 36), (&before_lunch, 0, 48), (&before_amb, 2, 72)] {
+            let after = suggest_cell(&conn, wd, b15, today()).unwrap();
+            assert_eq!(after.show, before.show);
+            assert_eq!(after.candidates.len(), before.candidates.len());
+            for (a, b) in after.candidates.iter().zip(&before.candidates) {
+                assert_eq!(a.label, b.label);
+                assert_eq!(a.span, b.span * 2, "길이(분)는 같아야 함");
+                assert!((a.confidence - b.confidence).abs() < 1e-12);
+                assert_eq!(a.count, b.count);
+            }
+        }
+        let meet = suggest_cell(&conn, 0, 36, today()).unwrap();
+        assert!(meet.show);
+        assert_eq!(meet.candidates[0].label, "팀 회의");
+        assert_eq!(meet.candidates[0].span, 6, "90분 = 15분 블록 6칸");
+        // 옛 블록 번호(18 = 이제 04:30)에는 아무 추천도 남지 않는다.
+        assert!(suggest_cell(&conn, 0, 18, today()).unwrap().candidates.is_empty());
     }
 
     #[test]

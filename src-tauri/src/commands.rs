@@ -2,6 +2,7 @@
 
 use crate::db::{rebuild_stats, resolve_activity};
 use crate::engine::suggest_cell;
+use crate::time::{valid_range, BLOCKS_PER_DAY};
 use crate::models::{
     ActivityDto, Candidate, DayNoteDto, EventDto, SaveDayNoteInput, SaveEventInput,
     SuggestionResult,
@@ -83,7 +84,7 @@ pub fn save_event(state: State<AppState>, input: SaveEventInput) -> Result<Event
     if input.label.trim().is_empty() {
         return Err("라벨이 비어 있습니다".into());
     }
-    if input.span < 1 || input.start_block < 0 || input.start_block > 47 {
+    if !valid_range(input.start_block, input.span) {
         return Err("잘못된 블록/지속시간 값입니다".into());
     }
     let conn = state.db.lock().map_err(map_err)?;
@@ -153,7 +154,7 @@ pub fn get_day_suggestions(
 ) -> Result<HashMap<String, Candidate>, String> {
     let conn = state.db.lock().map_err(map_err)?;
     let mut out = HashMap::new();
-    for block in 0..48 {
+    for block in 0..BLOCKS_PER_DAY {
         let res = suggest_cell(&conn, weekday, block, today()).map_err(map_err)?;
         if res.show {
             if let Some(top) = res.candidates.into_iter().next() {

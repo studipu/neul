@@ -117,7 +117,8 @@
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 1px solid var(--ds-line);
+  /* 15분 칸 경계는 흐리게, 정시 경계만 진하게 — 칸이 촘촘해도 시간이 읽히도록 */
+  border-top: 1px solid color-mix(in srgb, var(--ds-line) 45%, transparent);
 }
 .ds-bg-cell--hour {
   border-top-color: var(--ds-line-strong);

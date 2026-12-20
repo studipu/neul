@@ -1,17 +1,105 @@
 //! SQLite 연결, 스키마 생성, 활동 정규화, 통계 캐시 재생성.
 
-use rusqlite::{params, Connection};
-use std::path::Path;
+use rusqlite::{params, Connection, OptionalExtension};
+use std::path::{Path, PathBuf};
 
-pub const SCHEMA_VERSION: i64 = 1;
+/// 스키마 버전.
+/// - 1: 30분 블록 (start_block 0..47)
+/// - 2: 15분 블록 (start_block 0..95) — v1 데이터는 start_block·span ×2 로 변환
+pub const SCHEMA_VERSION: i64 = 2;
 
-/// DB 파일을 열고 스키마를 보장한다.
-pub fn open(path: &Path) -> rusqlite::Result<Connection> {
-    let conn = Connection::open(path)?;
-    conn.pragma_update(None, "journal_mode", "WAL")?;
-    conn.pragma_update(None, "foreign_keys", "ON")?;
-    init_schema(&conn)?;
+/// DB 파일을 열고 스키마를 보장한 뒤, 필요하면 마이그레이션한다.
+/// 마이그레이션이 필요할 때는 실행 전에 DB 파일을 백업하며, 백업에 실패하면
+/// 아무것도 바꾸지 않고 오류를 돌려준다.
+pub fn open(path: &Path) -> Result<Connection, String> {
+    let conn = Connection::open(path).map_err(|e| e.to_string())?;
+    conn.pragma_update(None, "journal_mode", "WAL")
+        .map_err(|e| e.to_string())?;
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .map_err(|e| e.to_string())?;
+    init_schema(&conn).map_err(|e| e.to_string())?;
+    if schema_version(&conn).map_err(|e| e.to_string())? < SCHEMA_VERSION {
+        let backup = backup_path(path, schema_version(&conn).unwrap_or(0));
+        backup_db(&conn, &backup)?;
+        migrate(&conn).map_err(|e| format!("마이그레이션 실패(백업: {}): {e}", backup.display()))?;
+    }
     Ok(conn)
+}
+
+/// meta.schema_version (없으면 0).
+pub fn schema_version(conn: &Connection) -> rusqlite::Result<i64> {
+    let v: Option<String> = conn
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'schema_version'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(v.and_then(|s| s.parse().ok()).unwrap_or(0))
+}
+
+/// `schedule.db` -> `schedule.v1-backup-20261220-110200.db` (같은 폴더).
+fn backup_path(path: &Path, from_version: i64) -> PathBuf {
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("schedule");
+    let ts = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    path.with_file_name(format!("{stem}.v{from_version}-backup-{ts}.db"))
+}
+
+/// 열린 DB의 일관된 사본을 만든다. WAL에 남은 내용까지 포함된다.
+/// 사본 파일이 실제로 생겼는지까지 확인한다.
+pub fn backup_db(conn: &Connection, dest: &Path) -> Result<(), String> {
+    if dest.exists() {
+        return Err(format!("백업 파일이 이미 있습니다: {}", dest.display()));
+    }
+    let dest_str = dest
+        .to_str()
+        .ok_or_else(|| "백업 경로를 문자열로 바꿀 수 없습니다".to_string())?;
+    conn.execute("VACUUM INTO ?1", params![dest_str])
+        .map_err(|e| format!("DB 백업 실패({}): {e}", dest.display()))?;
+    match std::fs::metadata(dest) {
+        Ok(m) if m.len() > 0 => Ok(()),
+        _ => Err(format!("DB 백업 파일이 만들어지지 않았습니다: {}", dest.display())),
+    }
+}
+
+/// 현재 버전에서 SCHEMA_VERSION 까지 단계별로 올린다. 단계마다 하나의
+/// 트랜잭션이라 중간에 실패하면 그 단계는 통째로 되돌려진다. 이미 최신이면
+/// 아무것도 하지 않으므로 여러 번 불러도 안전하다.
+pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
+    let mut v = schema_version(conn)?;
+    while v < SCHEMA_VERSION {
+        let tx = conn.unchecked_transaction()?;
+        match v {
+            // 0 은 schema_version 이 없던 아주 초기 DB — v1 과 같은 30분 데이터로 본다.
+            0 | 1 => migrate_30min_to_15min(&tx)?,
+            _ => {}
+        }
+        let next = if v == 0 { 2 } else { v + 1 };
+        tx.execute(
+            "INSERT INTO meta(key, value) VALUES ('schema_version', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![next.to_string()],
+        )?;
+        tx.commit()?;
+        v = next;
+    }
+    Ok(())
+}
+
+/// v1 -> v2: 30분 블록을 15분 블록으로. 시각·길이는 그대로이고 인덱스만 두 배.
+/// 소프트 삭제된 행(되돌리기로 되살아날 수 있음)도 함께 바꾼다.
+/// 통계 캐시도 같은 규칙으로 바꿔 두지만, 원래 재생성 가능한 캐시다.
+fn migrate_30min_to_15min(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE events SET start_block = start_block * 2, span = span * 2",
+        [],
+    )?;
+    conn.execute("UPDATE cell_stats SET block = block * 2", [])?;
+    conn.execute(
+        "UPDATE duration_stats SET block = block * 2, span = span * 2",
+        [],
+    )?;
+    Ok(())
 }
 
 pub(crate) fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
@@ -35,8 +123,8 @@ pub(crate) fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
             id          TEXT PRIMARY KEY,
             date        TEXT    NOT NULL,        -- YYYY-MM-DD
             weekday     INTEGER NOT NULL,        -- 0=월 .. 6=일
-            start_block INTEGER NOT NULL,        -- 0..47
-            span        INTEGER NOT NULL,        -- 30분 블록 수
+            start_block INTEGER NOT NULL,        -- 0..95 (15분 블록, time.rs)
+            span        INTEGER NOT NULL,        -- 15분 블록 수
             activity_id TEXT    NOT NULL REFERENCES activities(id),
             label       TEXT    NOT NULL,
             tags        TEXT    NOT NULL DEFAULT '[]',
@@ -83,9 +171,13 @@ pub(crate) fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
         [],
     );
 
+    // 새 DB면 events 가 비어 있으므로 곧바로 최신 버전으로 표시한다.
+    // 기존 DB는 이미 schema_version 이 있어 그대로 남고, open() 이 마이그레이션한다.
+    let has_events: i64 = conn.query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0))?;
+    let initial = if has_events == 0 { SCHEMA_VERSION } else { 1 };
     conn.execute(
         "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?1)",
-        params![SCHEMA_VERSION.to_string()],
+        params![initial.to_string()],
     )?;
     Ok(())
 }
@@ -199,4 +291,130 @@ pub fn recency_weight(date: &str, today: chrono::NaiveDate) -> f64 {
     let days = (today - d).num_days().max(0) as f64;
     let weeks = days / 7.0;
     0.5_f64.powf(weeks / HALF_LIFE_WEEKS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// v1(30분 블록) 시절 DB를 흉내 낸다: 스키마는 같고 schema_version 만 1.
+    fn v1_db(conn: &Connection) {
+        init_schema(conn).unwrap();
+        conn.execute("UPDATE meta SET value = '1' WHERE key = 'schema_version'", [])
+            .unwrap();
+    }
+
+    fn insert_raw(conn: &Connection, id: &str, date: &str, wd: i64, start: i64, span: i64, deleted: i64) {
+        let aid = resolve_activity(conn, "팀 회의").unwrap();
+        conn.execute(
+            "INSERT INTO events(id, date, weekday, start_block, span, activity_id, label, tags, source, updated_at, deleted)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, '팀 회의', '[]', 'manual', 0, ?7)",
+            params![id, date, wd, start, span, aid, deleted],
+        )
+        .unwrap();
+    }
+
+    fn blocks_of(conn: &Connection, id: &str) -> (i64, i64) {
+        conn.query_row(
+            "SELECT start_block, span FROM events WHERE id = ?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn fresh_db_starts_at_current_version() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn v1_blocks_are_doubled_once() {
+        let conn = Connection::open_in_memory().unwrap();
+        v1_db(&conn);
+        insert_raw(&conn, "a", "2026-06-22", 0, 18, 3, 0); // 09:00, 90분
+        insert_raw(&conn, "b", "2026-06-23", 1, 0, 1, 0); // 00:00, 30분
+        insert_raw(&conn, "c", "2026-06-24", 2, 47, 1, 0); // 23:30, 30분 (마지막 칸)
+        insert_raw(&conn, "d", "2026-06-25", 3, 20, 2, 1); // 소프트 삭제된 행도 변환
+
+        migrate(&conn).unwrap();
+        assert_eq!(schema_version(&conn).unwrap(), 2);
+        assert_eq!(blocks_of(&conn, "a"), (36, 6), "09:00 = 15분 블록 36, 90분 = 6칸");
+        assert_eq!(blocks_of(&conn, "b"), (0, 2));
+        assert_eq!(blocks_of(&conn, "c"), (94, 2));
+        assert_eq!(blocks_of(&conn, "d"), (40, 4));
+        // 변환 후에도 모든 일정이 하루(96칸) 안에 있다.
+        let bad: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM events WHERE start_block + span > ?1",
+                params![crate::time::BLOCKS_PER_DAY],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(bad, 0);
+
+        // 다시 불러도 두 번 곱해지지 않는다.
+        migrate(&conn).unwrap();
+        assert_eq!(blocks_of(&conn, "a"), (36, 6));
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 4, "행 수가 그대로여야 함");
+    }
+
+    #[test]
+    fn open_backs_up_before_migrating_and_runs_once() {
+        let dir = std::env::temp_dir().join(format!("sa-mig-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("schedule.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+            v1_db(&conn);
+            insert_raw(&conn, "a", "2026-06-22", 0, 18, 3, 0);
+        }
+
+        let conn = open(&path).unwrap();
+        assert_eq!(schema_version(&conn).unwrap(), 2);
+        assert_eq!(blocks_of(&conn, "a"), (36, 6));
+
+        // 백업 파일은 하나, 내용은 변환 전(v1, 30분) 그대로.
+        let backups: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.to_string_lossy().contains(".v1-backup-"))
+            .collect();
+        assert_eq!(backups.len(), 1, "백업이 정확히 하나 있어야 함: {backups:?}");
+        let bconn = Connection::open(&backups[0]).unwrap();
+        assert_eq!(schema_version(&bconn).unwrap(), 1);
+        assert_eq!(blocks_of(&bconn, "a"), (18, 3));
+        drop(bconn);
+        drop(conn);
+
+        // 다시 열면 마이그레이션도 백업도 일어나지 않는다.
+        let conn = open(&path).unwrap();
+        assert_eq!(blocks_of(&conn, "a"), (36, 6));
+        let n = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().to_string_lossy().contains("-backup-"))
+            .count();
+        assert_eq!(n, 1);
+        drop(conn);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn backup_refuses_to_overwrite() {
+        let dir = std::env::temp_dir().join(format!("sa-bak-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("x.db");
+        std::fs::write(&dest, b"keep").unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        assert!(backup_db(&conn, &dest).is_err());
+        assert_eq!(std::fs::read(&dest).unwrap(), b"keep");
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
