@@ -140,11 +140,89 @@ fn install_panic_log() {
     }));
 }
 
+/// macOS 메뉴 막대: Tauri 기본 메뉴와 같은 구성·단축키에 한국어 이름만 붙인다.
+/// (기본 메뉴는 productName 인 "Neul" 과 영어 항목명을 쓴다.)
+#[cfg(target_os = "macos")]
+fn korean_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    use tauri::menu::{AboutMetadata, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
+    fn p(text: &'static str) -> Option<&'static str> {
+        Some(text)
+    }
+    let about = AboutMetadata {
+        name: Some("늘".into()),
+        version: Some(app.package_info().version.to_string()),
+        ..Default::default()
+    };
+    let app_menu = Submenu::with_items(
+        app,
+        "늘",
+        true,
+        &[
+            &PredefinedMenuItem::about(app, p("늘에 관하여"), Some(about))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::services(app, p("서비스"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::hide(app, p("늘 가리기"))?,
+            &PredefinedMenuItem::hide_others(app, p("기타 가리기"))?,
+            &PredefinedMenuItem::show_all(app, p("모두 보기"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::quit(app, p("늘 종료"))?,
+        ],
+    )?;
+    let file_menu = Submenu::with_items(
+        app,
+        "파일",
+        true,
+        &[&PredefinedMenuItem::close_window(app, p("윈도우 닫기"))?],
+    )?;
+    let edit_menu = Submenu::with_items(
+        app,
+        "편집",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, p("실행 취소"))?,
+            &PredefinedMenuItem::redo(app, p("실행 복귀"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, p("오려두기"))?,
+            &PredefinedMenuItem::copy(app, p("복사하기"))?,
+            &PredefinedMenuItem::paste(app, p("붙여넣기"))?,
+            &PredefinedMenuItem::select_all(app, p("전체 선택"))?,
+        ],
+    )?;
+    let view_menu = Submenu::with_items(
+        app,
+        "보기",
+        true,
+        &[&PredefinedMenuItem::fullscreen(app, p("전체 화면 시작"))?],
+    )?;
+    let window_menu = Submenu::with_id_and_items(
+        app,
+        WINDOW_SUBMENU_ID,
+        "윈도우",
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app, p("최소화"))?,
+            &PredefinedMenuItem::maximize(app, p("확대/축소"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::close_window(app, p("윈도우 닫기"))?,
+        ],
+    )?;
+    let help_menu = Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "도움말", true, &[])?;
+    Menu::with_items(
+        app,
+        &[&app_menu, &file_menu, &edit_menu, &view_menu, &window_menu, &help_menu],
+    )
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(korean_menu);
+
+    builder
         // 두 번째 실행은 새 프로세스를 띄우지 않고 기존 창을 앞으로 가져온다.
         // 같은 DB를 두 프로세스가 쓰지 않게 하는 장치이기도 하다. (가장 먼저 등록)
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))

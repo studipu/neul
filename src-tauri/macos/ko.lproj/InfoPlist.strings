@@ -1,0 +1,3 @@
+/* 한국어 환경에서 Dock·Finder·메뉴 막대에 보이는 앱 이름 */
+CFBundleName = "늘";
+CFBundleDisplayName = "늘";
