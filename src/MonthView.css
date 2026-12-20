@@ -1,0 +1,117 @@
+.month {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 12px 8px;
+}
+.month__head {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  position: sticky;
+  top: 0;
+  background: var(--ds-bg, var(--ds-panel));
+  z-index: 1;
+}
+.month__wd {
+  padding: 8px 8px 6px;
+  font-size: var(--ds-font-xs);
+  font-weight: 600;
+  color: var(--ds-muted);
+}
+.month__body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--ds-line);
+  border-left: 1px solid var(--ds-line);
+}
+.month__day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px;
+  text-align: left;
+  background: transparent;
+  color: var(--ds-text);
+  border: none;
+  border-right: 1px solid var(--ds-line);
+  border-bottom: 1px solid var(--ds-line);
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+}
+.month__day:hover {
+  background: var(--ds-cell-hover);
+}
+.month__day:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: -2px;
+}
+.month__day.is-out {
+  opacity: 0.45;
+}
+.month__date {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.month__num {
+  font-size: var(--ds-font-sm);
+  font-weight: 600;
+  min-width: 22px;
+  height: 22px;
+  line-height: 22px;
+  text-align: center;
+  border-radius: 11px;
+}
+.month__day.is-weekend .month__num {
+  color: var(--ds-muted);
+}
+.month__day.is-today .month__num {
+  background: var(--ds-accent);
+  color: var(--ds-accent-ink);
+}
+.month__total {
+  font-size: 10px;
+  color: var(--ds-muted);
+  white-space: nowrap;
+}
+.month__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.month__ev {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--ds-font-xs);
+  line-height: 1.35;
+}
+.month__bar {
+  width: 3px;
+  align-self: stretch;
+  border-radius: 2px;
+  flex: none;
+}
+.month__time {
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.month__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.month__more {
+  font-size: 10px;
+  color: var(--ds-muted);
+  padding-left: 8px;
+}

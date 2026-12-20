@@ -21,6 +21,11 @@ export function getWeek(weekStart: string): Promise<EventDto[]> {
   return invoke("get_week", { weekStart });
 }
 
+/** 기간(from..=to)의 일정 — 월간 달력용, 최대 62일. */
+export function getRange(from: string, to: string): Promise<EventDto[]> {
+  return invoke("get_range", { from, to });
+}
+
 export function saveEvent(input: SaveEventInput): Promise<EventDto> {
   return invoke("save_event", { input });
 }

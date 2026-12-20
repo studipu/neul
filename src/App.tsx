@@ -40,6 +40,8 @@ import { Settings } from "./Settings";
 import { NlInput } from "./NlInput";
 import { FillDialog } from "./FillDialog";
 import { EventMenu } from "./EventMenu";
+import { MonthView } from "./MonthView";
+import { addMonths, firstOfMonth, inMonth, monthGrid } from "./lib/month";
 import { categoryTotals } from "./lib/palette";
 import type { FillItem } from "./lib/fill";
 import type { AlignH, AlignV } from "./Settings";
@@ -207,6 +209,13 @@ export default function App() {
   const [anchor, setAnchor] = useState<number | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [showDawn, setShowDawn] = useState(false);
+  // 주간(세부 시간) / 월간(달력 요약) 화면
+  const [view, setView] = useState<"week" | "month">(() =>
+    localStorage.getItem("view") === "month" ? "month" : "week"
+  );
+  useEffect(() => localStorage.setItem("view", view), [view]);
+  const [month, setMonth] = useState<Date>(() => firstOfMonth(new Date()));
+  const [monthEvents, setMonthEvents] = useState<EventDto[]>([]);
   // 화면 한 줄의 단위(5/15/30/60분). 저장은 언제나 5분 블록.
   const [unitMin, setUnitMin] = useState<number>(loadUnitMinutes);
   const rowUnit = unitOf(unitMin);
@@ -317,6 +326,30 @@ export default function App() {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // 월간: 달력에 보이는 날짜 전체(앞뒤 달 일부 포함)를 불러온다. 주간 데이터가
+  // 바뀌면(저장·삭제·채우기) 다시 불러와 맞춘다.
+  useEffect(() => {
+    if (view !== "month") return;
+    const g = monthGrid(month);
+    let alive = true;
+    api
+      .getRange(toISO(g[0]), toISO(g[g.length - 1]))
+      .then((evs) => alive && setMonthEvents(evs))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [view, month, events]);
+
+  // 월간에서 날짜를 고르면 그 주의 주간 화면으로, 그 요일을 선택한 채로 간다.
+  const pickDay = (d: Date) => {
+    setWeekStart(mondayOf(d));
+    setAnchor(null);
+    setSelected((s) => ({ col: (d.getDay() + 6) % 7, block: s.block }));
+    setView("week");
+    setTimeout(focusBoard, 0);
+  };
 
   const reloadCategories = useCallback(async () => {
     try {
@@ -1223,13 +1256,15 @@ export default function App() {
     focusBoard();
   };
 
-  // 이번 주 카테고리별 합계(범례).
+  // 카테고리별 합계(범례) — 주간은 이번 주, 월간은 그 달.
   const legend = useMemo(() => {
-    const totals = categoryTotals(events);
+    const src =
+      view === "month" ? monthEvents.filter((e) => inMonth(e.date, month)) : events;
+    const totals = categoryTotals(src);
     return categories
       .filter((c) => totals.has(c.id))
       .map((c) => ({ ...c, span: totals.get(c.id)! }));
-  }, [events, categories]);
+  }, [view, events, monthEvents, month, categories]);
 
   const deleteFromMenu = async () => {
     if (!menu) return;
@@ -1316,14 +1351,50 @@ export default function App() {
           tag="쓸수록 똑똑해지는 로컬 그리드"
         />
         <WeekNav
-          label={weekLabel}
+          label={
+            view === "month" ? `${month.getFullYear()}년 ${month.getMonth() + 1}월` : weekLabel
+          }
           prevLabel={<ChevronLeft />}
           todayLabel="오늘"
           nextLabel={<ChevronRight />}
-          onPrev={() => setWeekStart((w) => addDays(w, -7))}
-          onToday={() => setWeekStart(mondayOf(new Date()))}
-          onNext={() => setWeekStart((w) => addDays(w, 7))}
+          onPrev={() =>
+            view === "month"
+              ? setMonth((m) => addMonths(m, -1))
+              : setWeekStart((w) => addDays(w, -7))
+          }
+          onToday={() =>
+            view === "month"
+              ? setMonth(firstOfMonth(new Date()))
+              : setWeekStart(mondayOf(new Date()))
+          }
+          onNext={() =>
+            view === "month"
+              ? setMonth((m) => addMonths(m, 1))
+              : setWeekStart((w) => addDays(w, 7))
+          }
         />
+        <div className="seg view-seg" role="group" aria-label="화면">
+          {(
+            [
+              ["week", "주"],
+              ["month", "월"],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              className={"seg-btn" + (view === v ? " on" : "")}
+              aria-pressed={view === v}
+              onClick={() => {
+                if (v === "month" && view !== "month") setMonth(firstOfMonth(weekStart));
+                setView(v);
+                if (v === "week") setTimeout(focusBoard, 0);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="actions">
           <Button
             icon
@@ -1344,33 +1415,37 @@ export default function App() {
           >
             <MemoIcon />
           </Button>
-          <div className="seg unit-seg" role="group" aria-label="한 줄 단위">
-            {ROW_UNITS.map((ru) => (
-              <button
-                key={ru.minutes}
-                type="button"
-                className={"seg-btn tip" + (ru.minutes === unitMin ? " on" : "")}
-                data-tip={`한 줄 = ${ru.label}`}
-                aria-pressed={ru.minutes === unitMin}
-                onClick={() => {
-                  setUnitMin(ru.minutes);
-                  focusBoard();
-                }}
-              >
-                {ru.label}
-              </button>
-            ))}
-          </div>
-          <Button
-            icon
-            className="tip"
-            data-tip={showDawn ? "새벽 접기" : "새벽 펼치기"}
-            onClick={() => setShowDawn((v) => !v)}
-            aria-label="새벽 시간"
-            aria-pressed={showDawn}
-          >
-            <SunriseIcon />
-          </Button>
+          {view === "week" && (
+            <div className="seg unit-seg" role="group" aria-label="한 줄 단위">
+              {ROW_UNITS.map((ru) => (
+                <button
+                  key={ru.minutes}
+                  type="button"
+                  className={"seg-btn tip" + (ru.minutes === unitMin ? " on" : "")}
+                  data-tip={`한 줄 = ${ru.label}`}
+                  aria-pressed={ru.minutes === unitMin}
+                  onClick={() => {
+                    setUnitMin(ru.minutes);
+                    focusBoard();
+                  }}
+                >
+                  {ru.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {view === "week" && (
+            <Button
+              icon
+              className="tip"
+              data-tip={showDawn ? "새벽 접기" : "새벽 펼치기"}
+              onClick={() => setShowDawn((v) => !v)}
+              aria-label="새벽 시간"
+              aria-pressed={showDawn}
+            >
+              <SunriseIcon />
+            </Button>
+          )}
           <Button
             icon
             className="tip"
@@ -1416,52 +1491,62 @@ export default function App() {
         </div>
       </header>
 
-      <ScheduleBoard<EventDto>
-        boardRef={boardRef}
-        onKeyDown={onBoardKey}
-        columns={columns}
-        noteCells={noteCells}
-        visibleBlocks={visibleBlocks}
-        rangeStart={rangeStart}
-        rowHeight={rowUnit.rowHeight}
-        unit={u}
-        blockMinutes={BLOCK_MINUTES}
-        formatTime={blockToTime}
-        isHourStart={isHourStart}
-        cellAt={cellAt}
-        selected={selected}
-        selection={{ col: selected.col, start: selStart, end: selEnd }}
-        onSelect={(col, block) => {
-          setAnchor(null);
-          setSelected({ col, block });
-          focusBoard();
-        }}
-        onCellMouseDown={beginDrag}
-        onCellMouseEnter={dragTo}
-        onOpen={(col, block) => openEditor(col, block, "")}
-        onEventContext={(event, x, y) => {
-          // macOS의 Ctrl+클릭처럼 컨텍스트 메뉴가 열리면 대기 중인 이동은 취소.
-          pendingDragRef.current = null;
-          setMenu({ event, x, y });
-        }}
-        onEventMouseDown={beginEventDrag}
-        onEventResizeStart={(col, ev, edge) => beginResize(col, ev, edge)}
-        dragPreview={dragPreview}
-        marquee={marquee}
-        ghost={ghost}
-        editing={editing}
-        onEditChange={(v) => setEditing((ed) => (ed ? { ...ed, value: v } : ed))}
-        onEditCommit={commitEdit}
-        onEditCancel={() => {
-          setEditing(null);
-          focusBoard();
-        }}
-        onEditSplit={splitMerged}
-      />
+      {view === "month" ? (
+        <MonthView
+          month={month}
+          events={monthEvents}
+          todayISO={todayISO}
+          focusISO={inMonth(toISO(days[selected.col]), month) ? toISO(days[selected.col]) : undefined}
+          onPickDay={pickDay}
+        />
+      ) : (
+        <ScheduleBoard<EventDto>
+          boardRef={boardRef}
+          onKeyDown={onBoardKey}
+          columns={columns}
+          noteCells={noteCells}
+          visibleBlocks={visibleBlocks}
+          rangeStart={rangeStart}
+          rowHeight={rowUnit.rowHeight}
+          unit={u}
+          blockMinutes={BLOCK_MINUTES}
+          formatTime={blockToTime}
+          isHourStart={isHourStart}
+          cellAt={cellAt}
+          selected={selected}
+          selection={{ col: selected.col, start: selStart, end: selEnd }}
+          onSelect={(col, block) => {
+            setAnchor(null);
+            setSelected({ col, block });
+            focusBoard();
+          }}
+          onCellMouseDown={beginDrag}
+          onCellMouseEnter={dragTo}
+          onOpen={(col, block) => openEditor(col, block, "")}
+          onEventContext={(event, x, y) => {
+            // macOS의 Ctrl+클릭처럼 컨텍스트 메뉴가 열리면 대기 중인 이동은 취소.
+            pendingDragRef.current = null;
+            setMenu({ event, x, y });
+          }}
+          onEventMouseDown={beginEventDrag}
+          onEventResizeStart={(col, ev, edge) => beginResize(col, ev, edge)}
+          dragPreview={dragPreview}
+          marquee={marquee}
+          ghost={ghost}
+          editing={editing}
+          onEditChange={(v) => setEditing((ed) => (ed ? { ...ed, value: v } : ed))}
+          onEditCommit={commitEdit}
+          onEditCancel={() => {
+            setEditing(null);
+            focusBoard();
+          }}
+          onEditSplit={splitMerged}
+        />
+      )}
 
       {legend.length > 0 && (
-        <div className="cat-legend" aria-label="이번 주 카테고리별 시간">
-          <span className="cat-legend__cap">이번 주</span>
+        <div className="cat-legend" aria-label="카테고리별 시간">
+          <span className="cat-legend__cap">{view === "month" ? "이번 달" : "이번 주"}</span>
           {legend.map((c) => (
             <span key={c.id} className="cat-legend__item">
               <span className="cat-legend__sw" style={{ background: c.color }} />
@@ -1471,17 +1556,23 @@ export default function App() {
         </div>
       )}
 
-      <HelpBar>
-        <Kbd>↑↓</Kbd> 시간 이동 <Kbd>←→</Kbd> 요일 이동 / 고스트시 후보 전환{" "}
-        <Kbd>드래그 / Shift+↑↓</Kbd> 범위 선택 → <Kbd>입력</Kbd> 병합 작성{" "}
-        <Kbd>Tab</Kbd> 수락(span 채움) <Kbd>Enter</Kbd> 편집 <Kbd>Del</Kbd> 삭제{" "}
-        <Kbd>병합칸 비우고 ⌫</Kbd> 분할{" "}
-        <Kbd>블록 끌기</Kbd> 이동 <Kbd>Ctrl+끌기</Kbd> 복사{" "}
-        <Kbd>위·아래 가장자리 끌기</Kbd> / <Kbd>Alt+↑↓</Kbd> 끝 <Kbd>Alt+Shift+↑↓</Kbd> 시작 길이 조절{" "}
-        <Kbd>Ctrl+C/X/V</Kbd> 복사·잘라내기·붙여넣기{" "}
-        <Kbd>Ctrl+Z</Kbd> 되돌리기 <Kbd>Ctrl+Shift+Z</Kbd> 다시 실행{" "}
-        <Kbd>Esc</Kbd> 고스트/선택 해제
-      </HelpBar>
+      {view === "month" ? (
+        <HelpBar>
+          <Kbd>←→↑↓</Kbd> 날짜 이동 <Kbd>Enter</Kbd> / <Kbd>클릭</Kbd> 그 주의 주간 화면으로
+        </HelpBar>
+      ) : (
+        <HelpBar>
+          <Kbd>↑↓</Kbd> 시간 이동 <Kbd>←→</Kbd> 요일 이동 / 고스트시 후보 전환{" "}
+          <Kbd>드래그 / Shift+↑↓</Kbd> 범위 선택 → <Kbd>입력</Kbd> 병합 작성{" "}
+          <Kbd>Tab</Kbd> 수락(span 채움) <Kbd>Enter</Kbd> 편집 <Kbd>Del</Kbd> 삭제{" "}
+          <Kbd>병합칸 비우고 ⌫</Kbd> 분할{" "}
+          <Kbd>블록 끌기</Kbd> 이동 <Kbd>Ctrl+끌기</Kbd> 복사{" "}
+          <Kbd>위·아래 가장자리 끌기</Kbd> / <Kbd>Alt+↑↓</Kbd> 끝 <Kbd>Alt+Shift+↑↓</Kbd> 시작 길이 조절{" "}
+          <Kbd>Ctrl+C/X/V</Kbd> 복사·잘라내기·붙여넣기{" "}
+          <Kbd>Ctrl+Z</Kbd> 되돌리기 <Kbd>Ctrl+Shift+Z</Kbd> 다시 실행{" "}
+          <Kbd>Esc</Kbd> 고스트/선택 해제
+        </HelpBar>
+      )}
 
       {settingsOpen && (
         <Settings
