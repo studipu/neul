@@ -25,7 +25,7 @@ import {
   WeekNav,
 } from "./ui";
 import type { ColumnHead, DragPreview, GhostState, Marquee } from "./ui";
-import { resizeBounds, resizeTo } from "./lib/resize";
+import { resizeBounds, resizeTo, stepEdge } from "./lib/resize";
 import {
   ceilToRow,
   loadUnitMinutes,
@@ -393,7 +393,7 @@ export default function App() {
       return;
     }
     let alive = true;
-    api.getSuggestion(selected.col, selRow).then((res) => {
+    api.getSuggestion(selected.col, selRow, u).then((res) => {
       if (!alive) return;
       setSuggestion(res);
       setCandIdx(0);
@@ -402,7 +402,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, [selected, selRow, ownerAt]);
+  }, [selected, selRow, u, ownerAt]);
 
   const candidates = suggestion?.candidates ?? [];
   const current = candidates[candIdx];
@@ -419,7 +419,7 @@ export default function App() {
     ghostActive && current
       ? {
           col: selected.col,
-          block: selRow,
+          block: current.start_block ?? selRow,
           label: current.label,
           span: current.span,
           confidence: current.confidence,
@@ -551,17 +551,18 @@ export default function App() {
   const acceptGhost = useCallback(async () => {
     if (!current) return;
     const span = Math.max(1, current.span);
+    const start = current.start_block ?? selRow;
     pushUndo();
     await api.saveEvent({
       date: toISO(days[selected.col]),
-      start_block: selRow,
+      start_block: start,
       span,
       label: current.label,
       source: "autocomplete",
     });
     await reload();
     // 다음 빈 줄로 포커스 이동
-    const next = snapRow(ceilToRow(selRow + span, rangeStart, u));
+    const next = snapRow(ceilToRow(start + span, rangeStart, u));
     setSelected((s) => ({ ...s, block: next }));
     focusBoard();
   }, [current, days, selected, selRow, reload, snapRow, rangeStart, u, pushUndo]);
@@ -926,6 +927,37 @@ export default function App() {
     };
   }, []);
 
+  // ── 키보드로 길이 조절 (Alt+↑↓ 끝, Alt+Shift+↑↓ 시작) ─────────
+  const keyResizeBusy = useRef(false);
+  const keyResize = async (edge: ResizeEdge, dir: 1 | -1) => {
+    if (anchor !== null || keyResizeBusy.current) return;
+    const owner = ownerAt(selected.col, selected.block);
+    if (!owner) return;
+    const ev = owner.event;
+    const sameDay = events.filter((e) => e.date === ev.date);
+    const b = resizeBounds(ev, sameDay, rangeStart, viewEnd);
+    const next = stepEdge(ev, edge, dir, b, rangeStart, u);
+    if (!next) return;
+    keyResizeBusy.current = true;
+    try {
+      pushUndo();
+      await api.saveEvent({
+        id: ev.id,
+        date: ev.date,
+        start_block: next.start_block,
+        span: next.span,
+        label: ev.label,
+        tags: ev.tags,
+        source: ev.source,
+        important: ev.important,
+      });
+      await reload();
+      setSelected({ col: ev.weekday, block: next.start_block });
+    } finally {
+      keyResizeBusy.current = false;
+    }
+  };
+
   // ── 엑셀식 복사 / 잘라내기 / 붙여넣기 ────────────────────────
   // 선택 범위 전체(빈 칸 포함)를 담고, 같은 내용을 시스템 클립보드에도 쓴다.
   const copySelection = async (cut: boolean) => {
@@ -1085,6 +1117,12 @@ export default function App() {
         pasteHere();
         return;
       }
+    }
+
+    if ((k === "ArrowUp" || k === "ArrowDown") && e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      keyResize(e.shiftKey ? "top" : "bottom", k === "ArrowUp" ? -1 : 1);
+      return;
     }
 
     if (k === "ArrowUp") {
@@ -1439,7 +1477,7 @@ export default function App() {
         <Kbd>Tab</Kbd> 수락(span 채움) <Kbd>Enter</Kbd> 편집 <Kbd>Del</Kbd> 삭제{" "}
         <Kbd>병합칸 비우고 ⌫</Kbd> 분할{" "}
         <Kbd>블록 끌기</Kbd> 이동 <Kbd>Ctrl+끌기</Kbd> 복사{" "}
-        <Kbd>위·아래 가장자리 끌기</Kbd> 길이 조절{" "}
+        <Kbd>위·아래 가장자리 끌기</Kbd> / <Kbd>Alt+↑↓</Kbd> 끝 <Kbd>Alt+Shift+↑↓</Kbd> 시작 길이 조절{" "}
         <Kbd>Ctrl+C/X/V</Kbd> 복사·잘라내기·붙여넣기{" "}
         <Kbd>Ctrl+Z</Kbd> 되돌리기 <Kbd>Ctrl+Shift+Z</Kbd> 다시 실행{" "}
         <Kbd>Esc</Kbd> 고스트/선택 해제

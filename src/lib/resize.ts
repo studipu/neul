@@ -56,3 +56,32 @@ export function resizeTo(
   const newStart = Math.max(b.minStart, Math.min(end - 1, block));
   return { start_block: newStart, span: end - newStart };
 }
+
+/** 키보드로 가장자리를 한 줄씩 옮긴다(Alt+↑↓ 끝, Alt+Shift+↑↓ 시작).
+   줄 경계(rangeStart 기준 `unit`블록)에 맞춰 다음/이전 경계로 가고, 이웃 일정과
+   보이는 범위(b)를 넘지 않는다. 더 줄일 수 없거나 바뀌지 않으면 null. */
+export function stepEdge(
+  target: { start_block: number; span: number },
+  edge: ResizeEdge,
+  dir: 1 | -1,
+  b: ResizeBounds,
+  rangeStart: number,
+  unit: number
+): { start_block: number; span: number } | null {
+  const start = target.start_block;
+  const end = start + target.span;
+  const pos = edge === "bottom" ? end : start;
+  const rel = (pos - rangeStart) / unit;
+  const next = rangeStart + (dir > 0 ? Math.floor(rel) + 1 : Math.ceil(rel) - 1) * unit;
+  let res: { start_block: number; span: number };
+  if (edge === "bottom") {
+    const newEnd = Math.min(next, b.maxEnd);
+    if (newEnd <= start) return null;
+    res = { start_block: start, span: newEnd - start };
+  } else {
+    const newStart = Math.max(next, b.minStart);
+    if (newStart >= end) return null;
+    res = { start_block: newStart, span: end - newStart };
+  }
+  return res.start_block === start && res.span === target.span ? null : res;
+}
