@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
-import { render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render } from "@testing-library/react";
 import { DayColumn } from "./DayColumn";
 import type { CellOccupant, ScheduleEntry } from "./types";
 import { rowStarts } from "../../lib/grid";
@@ -39,6 +39,8 @@ const ev = (id: string, start_block: number, span: number): ScheduleEntry => ({
   start_block,
   span,
 });
+
+afterEach(cleanup);
 
 describe("DayColumn 줄 단위", () => {
   it("1시간 보기: 줄 중간에서 시작하는 일정도 정확한 위치·높이로 그린다", () => {

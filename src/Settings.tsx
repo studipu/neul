@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import "./Settings.css";
 import { LlmSettingsSection } from "./LlmSettingsSection";
 import { StartupSettingsSection } from "./StartupSettingsSection";
+import { CategorySettingsSection } from "./CategorySettingsSection";
 
 export type AlignH = "left" | "center" | "right";
 export type AlignV = "top" | "center" | "bottom";
@@ -23,15 +24,18 @@ interface SettingsProps {
   onAlignH: (v: AlignH) => void;
   onAlignV: (v: AlignV) => void;
   onClose: () => void;
+  /** 카테고리 이름·색이 바뀌었을 때(보드 색을 다시 불러오도록). */
+  onCategoriesChanged?: () => void;
 }
 
-/** 설정 모달 — 일정 셀 텍스트 정렬, 시작(자동 실행), 로컬 LLM(선택). */
+/** 설정 모달 — 일정 셀 텍스트 정렬, 카테고리, 시작(자동 실행), 로컬 LLM(선택). */
 export function Settings({
   alignH,
   alignV,
   onAlignH,
   onAlignV,
   onClose,
+  onCategoriesChanged,
 }: SettingsProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -96,6 +100,8 @@ export function Settings({
             <span className="ds-event__label">예시 일정</span>
           </div>
         </div>
+
+        <CategorySettingsSection onChanged={onCategoriesChanged} />
 
         <StartupSettingsSection />
 

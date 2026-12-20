@@ -122,3 +122,33 @@
   padding: 4px 9px;
   white-space: nowrap;
 }
+
+/* 이번 주 카테고리별 시간 */
+.cat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--ds-line);
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+}
+.cat-legend__cap {
+  font-weight: 600;
+}
+.cat-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ds-text);
+}
+.cat-legend__item b {
+  font-weight: 600;
+  color: var(--ds-muted);
+}
+.cat-legend__sw {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}

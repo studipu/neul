@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import * as api from "./lib/api";
-import type { EventDto, SuggestionResult } from "./types";
+import type { CategoryDto, EventDto, SuggestionResult } from "./types";
 import {
   addDays,
   BLOCK_MINUTES,
@@ -19,7 +19,6 @@ import {
 import {
   Brand,
   Button,
-  ContextMenu,
   HelpBar,
   Kbd,
   ScheduleBoard,
@@ -40,6 +39,8 @@ import type { ResizeBounds, ResizeEdge } from "./lib/resize";
 import { Settings } from "./Settings";
 import { NlInput } from "./NlInput";
 import { FillDialog } from "./FillDialog";
+import { EventMenu } from "./EventMenu";
+import { categoryTotals } from "./lib/palette";
 import type { FillItem } from "./lib/fill";
 import type { AlignH, AlignV } from "./Settings";
 import { invoke } from "@tauri-apps/api/core";
@@ -195,6 +196,7 @@ function parseClipText(
 export default function App() {
   const [weekStart, setWeekStart] = useState<Date>(() => mondayOf(new Date()));
   const [events, setEvents] = useState<EventDto[]>([]);
+  const [categories, setCategories] = useState<CategoryDto[]>([]);
   // 날짜별 메모(ISO 날짜 키) + 메모 행 표시 여부(토글, 기본 표시)
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [showNotes, setShowNotes] = useState<boolean>(
@@ -315,6 +317,17 @@ export default function App() {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  const reloadCategories = useCallback(async () => {
+    try {
+      setCategories(await api.listCategories());
+    } catch {
+      /* 카테고리 없이도 보드는 동작한다 */
+    }
+  }, []);
+  useEffect(() => {
+    reloadCategories();
+  }, [reloadCategories]);
 
   // (col,block) -> 점유 이벤트 인덱스
   const occ = useMemo(() => {
@@ -1153,6 +1166,33 @@ export default function App() {
     };
   }, [menu]);
 
+  // 카테고리·색은 활동(같은 이름의 일정 전체)에 붙는다. 주 단위 되돌리기
+  // 대상이 아니다(메뉴에서 바로 다시 바꿀 수 있다).
+  const setMenuCategory = async (categoryId: string | null) => {
+    if (!menu) return;
+    const ev = menu.event;
+    setMenu(null);
+    await api.setActivityCategory(ev.activity_id, categoryId);
+    await reload();
+    focusBoard();
+  };
+  const setMenuColor = async (color: string) => {
+    if (!menu) return;
+    const ev = menu.event;
+    setMenu(null);
+    await api.setActivityColor(ev.activity_id, color);
+    await reload();
+    focusBoard();
+  };
+
+  // 이번 주 카테고리별 합계(범례).
+  const legend = useMemo(() => {
+    const totals = categoryTotals(events);
+    return categories
+      .filter((c) => totals.has(c.id))
+      .map((c) => ({ ...c, span: totals.get(c.id)! }));
+  }, [events, categories]);
+
   const deleteFromMenu = async () => {
     if (!menu) return;
     pushUndo();
@@ -1381,6 +1421,18 @@ export default function App() {
         onEditSplit={splitMerged}
       />
 
+      {legend.length > 0 && (
+        <div className="cat-legend" aria-label="이번 주 카테고리별 시간">
+          <span className="cat-legend__cap">이번 주</span>
+          {legend.map((c) => (
+            <span key={c.id} className="cat-legend__item">
+              <span className="cat-legend__sw" style={{ background: c.color }} />
+              {c.name} <b>{formatDuration(c.span)}</b>
+            </span>
+          ))}
+        </div>
+      )}
+
       <HelpBar>
         <Kbd>↑↓</Kbd> 시간 이동 <Kbd>←→</Kbd> 요일 이동 / 고스트시 후보 전환{" "}
         <Kbd>드래그 / Shift+↑↓</Kbd> 범위 선택 → <Kbd>입력</Kbd> 병합 작성{" "}
@@ -1400,6 +1452,10 @@ export default function App() {
           onAlignH={setAlignH}
           onAlignV={setAlignV}
           onClose={() => setSettingsOpen(false)}
+          onCategoriesChanged={() => {
+            reloadCategories();
+            reload();
+          }}
         />
       )}
 
@@ -1432,17 +1488,19 @@ export default function App() {
       )}
 
       {menu && (
-        <ContextMenu
+        <EventMenu
           x={menu.x}
           y={menu.y}
-          title={menu.event.label}
-          items={[
-            {
-              label: menu.event.important ? "☆ 중요 해제" : "⭐ 중요 표시",
-              onClick: () => toggleImportant(menu.event),
-            },
-            { label: "🗑 삭제", tone: "danger", onClick: deleteFromMenu },
-          ]}
+          event={menu.event}
+          categories={categories}
+          onToggleImportant={() => toggleImportant(menu.event)}
+          onCategory={setMenuCategory}
+          onColor={setMenuColor}
+          onDelete={deleteFromMenu}
+          onManageCategories={() => {
+            setMenu(null);
+            setSettingsOpen(true);
+          }}
         />
       )}
 
