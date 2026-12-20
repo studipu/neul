@@ -156,3 +156,32 @@
 .view-seg .seg-btn {
   padding: 4px 12px;
 }
+
+/* LLM 카테고리 자동 지정 알림 */
+.auto-cat {
+  position: fixed;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 14px;
+  font-size: var(--ds-font-sm);
+  color: var(--ds-text);
+  background: var(--ds-panel);
+  border: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+.auto-cat button {
+  font: inherit;
+  font-size: var(--ds-font-xs);
+  padding: 4px 10px;
+  border-radius: var(--ds-radius);
+  border: 1px solid var(--ds-line-strong);
+  background: var(--ds-panel-2);
+  color: var(--ds-text);
+  cursor: pointer;
+}

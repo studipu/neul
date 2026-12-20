@@ -240,3 +240,59 @@
   margin-top: 4px;
   color: var(--ds-muted);
 }
+
+.llm-toggle--off {
+  opacity: 0.5;
+  cursor: default;
+}
+.llm-toggle .llm-unit {
+  margin-left: 2px;
+}
+
+/* 한꺼번에 분류 */
+.cz {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cz-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-radius);
+}
+.cz-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+}
+.cz-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ds-font-sm);
+  color: var(--ds-text);
+}
+.cz-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cz-select {
+  font: inherit;
+  font-size: var(--ds-font-xs);
+  color: var(--ds-text);
+  background: var(--ds-bg);
+  border: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius);
+  padding: 3px 6px;
+}
+.cz-actions .cz-apply {
+  margin-left: 0;
+}

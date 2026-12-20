@@ -105,7 +105,7 @@ export function Settings({
 
         <StartupSettingsSection />
 
-        <LlmSettingsSection />
+        <LlmSettingsSection onCategoriesChanged={onCategoriesChanged} />
       </div>
     </div>
   );

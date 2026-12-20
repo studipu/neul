@@ -72,6 +72,23 @@ export interface LlmSettings {
   base_url: string;
   model: string;
   timeout_secs: number;
+  /** 처음 보는 제목의 일정에 LLM 이 카테고리를 붙인다. */
+  auto_category: boolean;
+}
+
+/** LLM 한꺼번에 분류의 제안 한 줄 (category_id 가 null 이면 "없음"). */
+export interface CategorySuggestion {
+  activity_id: string;
+  label: string;
+  category_id: string | null;
+}
+
+/** 자동 지정이 끝났을 때 오는 이벤트(activity-categorized)의 내용. */
+export interface Categorized {
+  activity_id: string;
+  label: string;
+  category_id: string;
+  category_name: string;
 }
 
 export interface LlmStatus {

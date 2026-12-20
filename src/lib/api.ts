@@ -6,6 +6,7 @@ import type {
   BackupInfo,
   Candidate,
   CategoryDto,
+  CategorySuggestion,
   DayNoteDto,
   EventDto,
   LlmCandidate,
@@ -115,6 +116,18 @@ export function llmParse(text: string): Promise<LlmCandidate[]> {
 /** 확인한 후보 저장(source='llm'). 하나라도 틀리면 아무것도 저장하지 않는다. */
 export function llmCommit(items: LlmCommitItem[]): Promise<EventDto[]> {
   return invoke("llm_commit", { items });
+}
+
+/** 카테고리가 없는 활동 전체에 대한 LLM 제안(저장하지 않음). */
+export function llmSuggestCategories(): Promise<CategorySuggestion[]> {
+  return invoke("llm_suggest_categories");
+}
+
+/** 확인한 분류를 한 번에 저장한다(하나라도 틀리면 아무것도 저장하지 않음). */
+export function applyActivityCategories(
+  items: { activity_id: string; category_id: string | null }[]
+): Promise<number> {
+  return invoke("apply_activity_categories", { items });
 }
 
 // ── 시작 상태 / 복구 ──────────────────────────────────────────

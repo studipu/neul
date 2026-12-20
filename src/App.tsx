@@ -1,7 +1,8 @@
+import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import * as api from "./lib/api";
-import type { CategoryDto, EventDto, SuggestionResult } from "./types";
+import type { Categorized, CategoryDto, EventDto, SuggestionResult } from "./types";
 import {
   addDays,
   BLOCK_MINUTES,
@@ -361,6 +362,36 @@ export default function App() {
   useEffect(() => {
     reloadCategories();
   }, [reloadCategories]);
+
+  // LLM 카테고리 자동 지정(뒤에서 끝남) → 보드 색을 다시 불러오고 잠깐 알린다.
+  const [autoCat, setAutoCat] = useState<Categorized | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let un: (() => void) | undefined;
+    listen<Categorized>("activity-categorized", (e) => {
+      setAutoCat(e.payload);
+      reload();
+    })
+      .then((f) => (alive ? (un = f) : f()))
+      .catch(() => {});
+    return () => {
+      alive = false;
+      un?.();
+    };
+  }, [reload]);
+  useEffect(() => {
+    if (!autoCat) return;
+    const t = setTimeout(() => setAutoCat(null), 6000);
+    return () => clearTimeout(t);
+  }, [autoCat]);
+  const undoAutoCat = async () => {
+    if (!autoCat) return;
+    const a = autoCat;
+    setAutoCat(null);
+    await api.setActivityCategory(a.activity_id, null);
+    await reload();
+    focusBoard();
+  };
 
   // (col,block) -> 점유 이벤트 인덱스
   const occ = useMemo(() => {
@@ -1572,6 +1603,15 @@ export default function App() {
           <Kbd>Ctrl+Z</Kbd> 되돌리기 <Kbd>Ctrl+Shift+Z</Kbd> 다시 실행{" "}
           <Kbd>Esc</Kbd> 고스트/선택 해제
         </HelpBar>
+      )}
+
+      {autoCat && (
+        <div className="auto-cat" role="status">
+          <span>
+            ‘{autoCat.label}’ → <b>{autoCat.category_name}</b> (자동 분류)
+          </span>
+          <button onClick={undoAutoCat}>되돌리기</button>
+        </div>
       )}
 
       {settingsOpen && (
