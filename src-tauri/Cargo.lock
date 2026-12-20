@@ -2827,6 +2827,7 @@ name = "schedule_agent"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "log",
  "rusqlite",
  "serde",
  "serde_json",
