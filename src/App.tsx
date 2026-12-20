@@ -1192,7 +1192,7 @@ export default function App() {
               style={{ display: "block", borderRadius: 6 }}
             />
           }
-          title="일정관리"
+          title="늘"
           tag="쓸수록 똑똑해지는 로컬 그리드"
         />
         <WeekNav

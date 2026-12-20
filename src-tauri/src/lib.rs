@@ -205,7 +205,7 @@ pub fn run() {
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("일정관리")
+                .tooltip("늘")
                 .menu(&menu)
                 // 좌클릭은 창 토글, 우클릭(또는 길게)에서 메뉴를 띄운다.
                 .show_menu_on_left_click(false)

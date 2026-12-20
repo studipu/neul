@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "일정관리",
+  "productName": "Neul",
   "version": "0.1.0",
   "identifier": "com.seungu.scheduleagent",
   "build": {
@@ -13,7 +13,7 @@
     "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "일정관리",
+        "title": "늘",
         "width": 1200,
         "height": 820,
         "minWidth": 720,
