@@ -1,0 +1,56 @@
+// 일정 블록의 위/아래 가장자리를 끌어 길이를 바꿀 때의 범위 계산(순수 함수).
+
+export type ResizeEdge = "top" | "bottom";
+
+export interface ResizeBounds {
+  /** 시작 블록이 내려갈 수 있는 가장 이른 값(이 블록 포함). */
+  minStart: number;
+  /** 끝(배타적)이 올라갈 수 있는 가장 늦은 값. */
+  maxEnd: number;
+}
+
+interface Span {
+  id: string;
+  start_block: number;
+  span: number;
+}
+
+/** 같은 날 다른 일정을 덮지 않도록, 바로 앞 일정의 끝 ~ 바로 뒤 일정의 시작까지만
+   늘릴 수 있다. 화면에 보이는 범위(rangeStart..rangeEnd) 밖으로도 늘리지 않는다.
+   단, 원래 범위가 이미 그 밖에 걸쳐 있으면 원래 값까지는 허용(강제로 줄이지 않음). */
+export function resizeBounds(
+  target: Span,
+  sameDay: Span[],
+  rangeStart: number,
+  rangeEnd: number
+): ResizeBounds {
+  const start = target.start_block;
+  const end = target.start_block + target.span;
+  let minStart = Math.min(start, rangeStart);
+  let maxEnd = Math.max(end, rangeEnd + 1);
+  for (const o of sameDay) {
+    if (o.id === target.id) continue;
+    const oEnd = o.start_block + o.span;
+    if (oEnd <= start) minStart = Math.max(minStart, oEnd);
+    if (o.start_block >= end) maxEnd = Math.min(maxEnd, o.start_block);
+  }
+  return { minStart, maxEnd };
+}
+
+/** 포인터가 있는 칸(`block`)으로 해당 가장자리를 옮긴 결과. 최소 1칸은 유지한다. */
+export function resizeTo(
+  target: { start_block: number; span: number },
+  edge: ResizeEdge,
+  block: number,
+  b: ResizeBounds
+): { start_block: number; span: number } {
+  const start = target.start_block;
+  const end = target.start_block + target.span;
+  if (edge === "bottom") {
+    // 포인터 칸까지 포함 → 끝 = block + 1
+    const newEnd = Math.min(b.maxEnd, Math.max(start + 1, block + 1));
+    return { start_block: start, span: newEnd - start };
+  }
+  const newStart = Math.max(b.minStart, Math.min(end - 1, block));
+  return { start_block: newStart, span: end - newStart };
+}

@@ -58,6 +58,8 @@ export interface DragPreview {
   label: string;
   /** Ctrl/Cmd/Alt held — the drop copies instead of moving. */
   copy: boolean;
+  /** Edge-resize preview (shows a resize cursor) rather than a move. */
+  resize?: boolean;
   /** Id of the dragged event, so its origin can be rendered dimmed. */
   id: string;
 }

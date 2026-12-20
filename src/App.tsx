@@ -7,6 +7,7 @@ import {
   BLOCK_MINUTES,
   BLOCKS_PER_DAY,
   blockToTime,
+  formatDuration,
   fromISO,
   isHourStart,
   mondayOf,
@@ -25,6 +26,8 @@ import {
   WeekNav,
 } from "./ui";
 import type { ColumnHead, DragPreview, GhostState, Marquee } from "./ui";
+import { resizeBounds, resizeTo } from "./lib/resize";
+import type { ResizeBounds, ResizeEdge } from "./lib/resize";
 import { Settings } from "./Settings";
 import { NlInput } from "./NlInput";
 import type { AlignH, AlignV } from "./Settings";
@@ -85,6 +88,16 @@ interface DragMove {
   block: number;
   /** Ctrl/Cmd/Alt를 누른 채 끌면 이동이 아니라 복사. */
   copy: boolean;
+}
+
+/** 위/아래 가장자리를 끌어 길이를 바꾸는 중의 상태. */
+interface ResizeDrag {
+  event: EventDto;
+  edge: ResizeEdge;
+  bounds: ResizeBounds;
+  /** 지금 미리보기 중인 결과 */
+  start: number;
+  span: number;
 }
 
 /** 클립보드에 담긴 칸 하나(복사한 범위의 시작 기준 오프셋). */
@@ -237,6 +250,10 @@ export default function App() {
     y: number;
   } | null>(null);
 
+  // 가장자리 끌어 길이 조절. 화면용 state + 리스너용 ref.
+  const [resize, setResize] = useState<ResizeDrag | null>(null);
+  const resizeRef = useRef<ResizeDrag | null>(null);
+
   // 엑셀식 복사/잘라내기 클립보드.
   const [clip, setClip] = useState<ClipData | null>(null);
 
@@ -331,7 +348,13 @@ export default function App() {
   const candidates = suggestion?.candidates ?? [];
   const current = candidates[candIdx];
   const ghostActive =
-    !!suggestion?.show && !!current && !dismissed && !editing && !drag && selLen === 1;
+    !!suggestion?.show &&
+    !!current &&
+    !dismissed &&
+    !editing &&
+    !drag &&
+    !resize &&
+    selLen === 1;
 
   const ghost: GhostState | undefined =
     ghostActive && current
@@ -775,6 +798,81 @@ export default function App() {
     };
   }, [rangeStart, rangeEnd]);
 
+  // ── 가장자리 끌어 길이 조절 ──────────────────────────────────
+  const updateResize = (r: ResizeDrag | null) => {
+    resizeRef.current = r;
+    setResize(r);
+  };
+
+  // 손잡이를 누르면 시작. 같은 날 이웃 일정과 보이는 범위로 한계를 미리 정한다.
+  const beginResize = (_col: number, ev: EventDto, edge: ResizeEdge) => {
+    pendingDragRef.current = null;
+    const sameDay = events.filter((e) => e.date === ev.date);
+    updateResize({
+      event: ev,
+      edge,
+      bounds: resizeBounds(ev, sameDay, rangeStart, rangeEnd),
+      start: ev.start_block,
+      span: ev.span,
+    });
+  };
+
+  const commitResize = useCallback(
+    async (r: ResizeDrag) => {
+      const ev = r.event;
+      if (r.start === ev.start_block && r.span === ev.span) {
+        focusBoard();
+        return;
+      }
+      pushUndo();
+      await api.saveEvent({
+        id: ev.id,
+        date: ev.date,
+        start_block: r.start,
+        span: r.span,
+        label: ev.label,
+        tags: ev.tags,
+        source: ev.source,
+        important: ev.important,
+      });
+      await reload();
+      setAnchor(null);
+      setSelected({ col: ev.weekday, block: r.start });
+      focusBoard();
+    },
+    [reload, pushUndo]
+  );
+  const commitResizeRef = useRef(commitResize);
+  useEffect(() => {
+    commitResizeRef.current = commitResize;
+  }, [commitResize]);
+
+  useEffect(() => {
+    const move = (e: MouseEvent) => {
+      const r = resizeRef.current;
+      if (!r) return;
+      // 다른 요일 열 위로 가도 세로 위치(블록)만 쓴다.
+      const hit = cellFromPoint(e.clientX, e.clientY);
+      if (!hit) return;
+      const next = resizeTo(r.event, r.edge, hit.block, r.bounds);
+      if (next.start_block !== r.start || next.span !== r.span) {
+        updateResize({ ...r, start: next.start_block, span: next.span });
+      }
+    };
+    const up = () => {
+      const r = resizeRef.current;
+      if (!r) return;
+      updateResize(null);
+      void commitResizeRef.current(r);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+  }, []);
+
   // ── 엑셀식 복사 / 잘라내기 / 붙여넣기 ────────────────────────
   // 선택 범위 전체(빈 칸 포함)를 담고, 같은 내용을 시스템 클립보드에도 쓴다.
   const copySelection = async (cut: boolean) => {
@@ -1032,6 +1130,16 @@ export default function App() {
         copy: drag.copy,
         id: drag.id,
       }
+    : resize
+    ? {
+        col: resize.event.weekday,
+        block: resize.start,
+        span: resize.span,
+        label: `${blockToTime(resize.start)}–${blockToTime(resize.start + resize.span)} · ${formatDuration(resize.span)}`,
+        copy: false,
+        id: resize.event.id,
+        resize: true,
+      }
     : undefined;
 
   // 복사 마퀴는 복사한 그 주에서만 보여준다.
@@ -1194,6 +1302,7 @@ export default function App() {
           setMenu({ event, x, y });
         }}
         onEventMouseDown={beginEventDrag}
+        onEventResizeStart={(col, ev, edge) => beginResize(col, ev, edge)}
         dragPreview={dragPreview}
         marquee={marquee}
         ghost={ghost}
@@ -1213,6 +1322,7 @@ export default function App() {
         <Kbd>Tab</Kbd> 수락(span 채움) <Kbd>Enter</Kbd> 편집 <Kbd>Del</Kbd> 삭제{" "}
         <Kbd>병합칸 비우고 ⌫</Kbd> 분할{" "}
         <Kbd>블록 끌기</Kbd> 이동 <Kbd>Ctrl+끌기</Kbd> 복사{" "}
+        <Kbd>위·아래 가장자리 끌기</Kbd> 길이 조절{" "}
         <Kbd>Ctrl+C/X/V</Kbd> 복사·잘라내기·붙여넣기{" "}
         <Kbd>Ctrl+Z</Kbd> 되돌리기 <Kbd>Ctrl+Shift+Z</Kbd> 다시 실행{" "}
         <Kbd>Esc</Kbd> 고스트/선택 해제

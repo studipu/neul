@@ -37,6 +37,13 @@ export interface DayColumnProps<E extends ScheduleEntry = ScheduleEntry> {
     grabOffset: number,
     e: ReactMouseEvent<HTMLDivElement>
   ) => void;
+  /** Mouse pressed on an event's top/bottom edge handle — may begin a resize.
+     Handles are rendered only when this is provided. */
+  onEventResizeStart?: (
+    event: E,
+    edge: "top" | "bottom",
+    e: ReactMouseEvent<HTMLDivElement>
+  ) => void;
   /** Drop preview for this column while an event is being dragged. */
   dragPreview?: { block: number; span: number; label: string; copy: boolean };
   /** Id of the event currently being dragged (dimmed at its origin). */
@@ -75,6 +82,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
     onOpen,
     onEventContext,
     onEventMouseDown,
+    onEventResizeStart,
     dragPreview,
     draggingId,
     marquee,
@@ -132,7 +140,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           color={ev.color}
           important={ev.important}
           style={{ top: top(ev.start_block), height: ev.span * rowHeight }}
-          title={`${ev.label} · ${ev.span * blockMinutes}분 (끌어서 이동, Ctrl+끌기로 복사)`}
+          title={`${ev.label} · ${ev.span * blockMinutes}분 (끌어서 이동, Ctrl+끌기로 복사, 위·아래 가장자리를 끌어 길이 조절)`}
           onMouseDown={(e) => {
             e.preventDefault();
             onSelect(ev.start_block);
@@ -153,6 +161,32 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           }}
         />
       ))}
+
+      {/* top/bottom edge handles for resizing (rendered above the blocks so the
+         edges win over the block's own move-drag). */}
+      {onEventResizeStart &&
+        starts.map((ev) =>
+          (["top", "bottom"] as const).map((edge) => (
+            <div
+              key={`${ev.id}-${edge}`}
+              className={`ds-resize-handle ds-resize-handle--${edge}`}
+              style={{
+                top:
+                  edge === "top"
+                    ? top(ev.start_block) - 3
+                    : top(ev.start_block + ev.span) - 4,
+              }}
+              title={edge === "top" ? "끌어서 시작 시각 조절" : "끌어서 끝 시각 조절"}
+              onMouseDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                e.stopPropagation();
+                onSelect(ev.start_block);
+                onEventResizeStart(ev, edge, e);
+              }}
+            />
+          ))
+        )}
 
       {/* ghost preview */}
       {ghost && (

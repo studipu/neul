@@ -164,6 +164,41 @@
 .ds-board--dragging .ds-event {
   pointer-events: none;
 }
+/* 길이 조절 중: 커서를 위아래 화살표로 고정하고 손잡이도 포인터를 놓아준다 */
+.ds-board--resizing,
+.ds-board--resizing * {
+  cursor: ns-resize !important;
+}
+.ds-board--dragging .ds-resize-handle {
+  pointer-events: none;
+}
+
+/* 일정 위/아래 가장자리 손잡이 — 평소엔 투명, 올리면 가는 막대가 보인다 */
+.ds-resize-handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 7px;
+  z-index: 4;
+  cursor: ns-resize;
+}
+.ds-resize-handle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 26px;
+  height: 3px;
+  margin-left: -13px;
+  border-radius: 2px;
+  background: var(--ds-accent);
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.ds-resize-handle:hover::after {
+  opacity: 0.9;
+}
+
 /* 원래 자리의 블록은 흐리게 — "여기서 떠나는 중" 표시 */
 .ds-event--dragging {
   opacity: 0.35;

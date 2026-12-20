@@ -63,7 +63,15 @@ export interface ScheduleBoardProps<E extends ScheduleEntry = ScheduleEntry> {
     grabOffset: number,
     e: ReactMouseEvent<HTMLDivElement>
   ) => void;
-  /** Live drop preview while an event block is being dragged. */
+  /** Mouse pressed on an event's top/bottom edge handle — the caller may start
+     resizing it. When omitted, no resize handles are rendered. */
+  onEventResizeStart?: (
+    col: number,
+    event: E,
+    edge: "top" | "bottom",
+    e: ReactMouseEvent<HTMLDivElement>
+  ) => void;
+  /** Live drop preview while an event block is being dragged (or resized). */
   dragPreview?: DragPreview;
   /** Excel-style copy/cut marquee over the source range. */
   marquee?: Marquee;
@@ -105,6 +113,7 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
   onOpen,
   onEventContext,
   onEventMouseDown,
+  onEventResizeStart,
   dragPreview,
   marquee,
   ghost,
@@ -122,7 +131,11 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
 
   return (
     <div
-      className={"ds-board" + (dragPreview ? " ds-board--dragging" : "")}
+      className={
+        "ds-board" +
+        (dragPreview ? " ds-board--dragging" : "") +
+        (dragPreview?.resize ? " ds-board--resizing" : "")
+      }
       tabIndex={0}
       ref={boardRef}
       onKeyDown={onKeyDown}
@@ -211,6 +224,11 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
               onEventMouseDown={
                 onEventMouseDown
                   ? (ev, grab, e) => onEventMouseDown(col, ev, grab, e)
+                  : undefined
+              }
+              onEventResizeStart={
+                onEventResizeStart
+                  ? (ev, edge, e) => onEventResizeStart(col, ev, edge, e)
                   : undefined
               }
               dragPreview={
