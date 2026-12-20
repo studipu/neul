@@ -47,7 +47,7 @@ async function loadSources(
       for (const [k, c] of Object.entries(sugg)) {
         out.push({
           date: toISO(days[col]),
-          start_block: Number(k),
+          start_block: c.start_block ?? Number(k),
           span: Math.max(1, c.span),
           label: c.label,
           origin: `평소 ${Math.round(c.confidence * 100)}%`,

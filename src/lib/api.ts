@@ -29,11 +29,13 @@ export function deleteEvent(id: string): Promise<void> {
   return invoke("delete_event", { id });
 }
 
+/** `window`: 화면 한 줄의 블록 수 — 줄 안에서 조금씩 다르게 시작한 기록을 묶는다. */
 export function getSuggestion(
   weekday: number,
-  block: number
+  block: number,
+  window = 1
 ): Promise<SuggestionResult> {
-  return invoke("get_suggestion", { weekday, block });
+  return invoke("get_suggestion", { weekday, block, window });
 }
 
 export function getDaySuggestions(

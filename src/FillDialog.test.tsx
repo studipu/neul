@@ -12,8 +12,8 @@ vi.mock("./lib/api", () => ({
   getDaySuggestions: vi.fn(async (weekday: number) =>
     weekday === 0
       ? {
-          "36": { activity_id: "a", label: "팀 회의", color: null, score: 1, confidence: 0.8, span: 4, count: 3 },
-          "48": { activity_id: "b", label: "점심", color: null, score: 1, confidence: 0.9, span: 4, count: 3 },
+          "36": { activity_id: "a", label: "팀 회의", color: null, score: 1, confidence: 0.8, span: 4, start_block: 36, count: 3 },
+          "48": { activity_id: "b", label: "점심", color: null, score: 1, confidence: 0.9, span: 4, start_block: 48, count: 3 },
         }
       : {},
   ),

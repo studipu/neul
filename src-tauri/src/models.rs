@@ -106,6 +106,8 @@ pub struct Candidate {
     pub confidence: f64,
     /// 예측 지속시간(블록 수) = 최빈값
     pub span: i64,
+    /// 예측 시작 블록 = 조회 구간 안에서 가장 자주 시작한 블록
+    pub start_block: i64,
     /// 과거 등장 횟수
     pub count: i64,
 }

@@ -41,6 +41,8 @@ export interface Candidate {
   score: number;
   confidence: number;
   span: number;
+  /** 예측 시작 블록(조회한 줄 안에서 가장 자주 시작한 블록) */
+  start_block: number;
   count: number;
 }
 

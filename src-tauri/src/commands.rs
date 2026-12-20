@@ -1,7 +1,7 @@
 //! Tauri 커맨드 — 프론트(React)와의 유일한 경계면.
 
 use crate::db::{rebuild_stats, resolve_activity};
-use crate::engine::suggest_cell;
+use crate::engine::suggest_window;
 use crate::llm::{self, Existing, LlmCandidate, LlmSettings, LlmStatus};
 use crate::time::{valid_range, BLOCKS_PER_DAY};
 use crate::models::{
@@ -144,33 +144,48 @@ pub fn delete_event(state: State<AppState>, id: String) -> Result<(), String> {
     Ok(())
 }
 
-/// 한 칸의 고스트 추천.
+/// 한 칸(화면 한 줄)의 고스트 추천. `window`는 그 줄의 블록 수(기본 1) —
+/// 줄 안에서 조금씩 다르게 시작한 기록을 한 후보로 묶는다.
 #[tauri::command]
 pub fn get_suggestion(
     state: State<AppState>,
     weekday: i64,
     block: i64,
+    window: Option<i64>,
 ) -> Result<SuggestionResult, String> {
     let conn = state.db.lock().map_err(map_err)?;
-    suggest_cell(&conn, weekday, block, today()).map_err(map_err)
+    suggest_window(&conn, weekday, block, window.unwrap_or(1), today()).map_err(map_err)
 }
 
-/// 하루 템플릿 적용용 — 요일 전체에서 표시 가능한 블록별 최상위 후보.
-/// 반환: block(문자열 키) -> Candidate
+/// 채우기 창의 "평소 패턴" — 요일 전체를 15분 구간으로 나눠 표시 가능한 최상위 후보.
+/// 반환: 시작 블록(문자열 키) -> Candidate
 #[tauri::command]
 pub fn get_day_suggestions(
     state: State<AppState>,
     weekday: i64,
 ) -> Result<HashMap<String, Candidate>, String> {
     let conn = state.db.lock().map_err(map_err)?;
+    day_suggestions(&conn, weekday, today()).map_err(map_err)
+}
+
+/// 시작 시각이 흔들려도 모이도록 묶는 구간(블록) — 15분.
+const DAY_WINDOW: i64 = 3;
+
+fn day_suggestions(
+    conn: &Connection,
+    weekday: i64,
+    today: NaiveDate,
+) -> rusqlite::Result<HashMap<String, Candidate>> {
     let mut out = HashMap::new();
-    for block in 0..BLOCKS_PER_DAY {
-        let res = suggest_cell(&conn, weekday, block, today()).map_err(map_err)?;
+    let mut start = 0;
+    while start < BLOCKS_PER_DAY {
+        let res = suggest_window(conn, weekday, start, DAY_WINDOW, today)?;
         if res.show {
             if let Some(top) = res.candidates.into_iter().next() {
-                out.insert(block.to_string(), top);
+                out.insert(top.start_block.to_string(), top);
             }
         }
+        start += DAY_WINDOW;
     }
     Ok(out)
 }
