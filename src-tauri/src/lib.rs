@@ -1,4 +1,5 @@
 mod categories;
+mod classify;
 mod commands;
 mod db;
 mod engine;
@@ -377,6 +378,8 @@ pub fn run() {
             commands::llm_status,
             commands::llm_parse,
             commands::llm_commit,
+            classify::llm_suggest_categories,
+            classify::apply_activity_categories,
             recovery::startup_status,
             recovery::list_backups,
             recovery::restore_backup,

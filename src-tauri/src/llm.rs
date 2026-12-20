@@ -26,6 +26,10 @@ pub struct LlmSettings {
     pub base_url: String,
     pub model: String,
     pub timeout_secs: u64,
+    /// 처음 보는 제목의 일정이 생기면 LLM 이 카테고리를 골라 붙인다(classify.rs).
+    /// 예전에 저장된 설정에는 이 필드가 없으므로 기본값(꺼짐)으로 읽는다.
+    #[serde(default)]
+    pub auto_category: bool,
 }
 
 impl Default for LlmSettings {
@@ -35,6 +39,7 @@ impl Default for LlmSettings {
             base_url: DEFAULT_BASE_URL.into(),
             model: DEFAULT_MODEL.into(),
             timeout_secs: DEFAULT_TIMEOUT_SECS,
+            auto_category: false,
         }
     }
 }
@@ -683,7 +688,7 @@ mod tests {
     }
 
     fn settings_for(base_url: String, timeout_secs: u64) -> LlmSettings {
-        LlmSettings { enabled: true, base_url, model: "qwen3:4b".into(), timeout_secs }
+        LlmSettings { enabled: true, base_url, model: "qwen3:4b".into(), timeout_secs, auto_category: false }
     }
 
     #[test]

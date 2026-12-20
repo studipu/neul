@@ -129,3 +129,18 @@ pub struct LlmCommitItem {
     pub span: i64,
     pub label: String,
 }
+
+/// LLM 한꺼번에 분류의 제안 한 줄 (category_id 가 None 이면 "없음").
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct CategorySuggestion {
+    pub activity_id: String,
+    pub label: String,
+    pub category_id: Option<String>,
+}
+
+/// 사용자가 확인한 분류 한 줄 (None 이면 카테고리를 뗀다).
+#[derive(Debug, Clone, Deserialize)]
+pub struct ActivityCategoryInput {
+    pub activity_id: String,
+    pub category_id: Option<String>,
+}

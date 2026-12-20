@@ -26,6 +26,8 @@
     "allow-llm-status",
     "allow-llm-parse",
     "allow-llm-commit",
+    "allow-llm-suggest-categories",
+    "allow-apply-activity-categories",
     "allow-startup-status",
     "allow-list-backups",
     "allow-restore-backup",

@@ -1,6 +1,6 @@
 //! Tauri 커맨드 — 프론트(React)와의 유일한 경계면.
 
-use crate::db::{rebuild_stats, resolve_activity};
+use crate::db::{rebuild_stats, resolve_activity_created};
 use crate::engine::suggest_window;
 use crate::llm::{self, Existing, LlmCandidate, LlmSettings, LlmStatus};
 use crate::time::{valid_range, BLOCKS_PER_DAY};
@@ -109,7 +109,11 @@ fn range_events(conn: &Connection, from: &str, to: &str) -> Result<Vec<EventDto>
 
 /// 일정 저장(신규/수정). 활동 정규화 + 통계 캐시 재생성까지 처리한다.
 #[tauri::command]
-pub fn save_event(state: State<AppState>, input: SaveEventInput) -> Result<EventDto, String> {
+pub fn save_event(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    input: SaveEventInput,
+) -> Result<EventDto, String> {
     if input.label.trim().is_empty() {
         return Err("라벨이 비어 있습니다".into());
     }
@@ -117,21 +121,27 @@ pub fn save_event(state: State<AppState>, input: SaveEventInput) -> Result<Event
         return Err("잘못된 블록/지속시간 값입니다".into());
     }
     let conn = state.db.lock().map_err(map_err)?;
-    let id = upsert_event(&conn, &input)?;
+    let (id, new_activity) = upsert_event(&conn, &input)?;
 
     rebuild_stats(&conn, today()).map_err(map_err)?;
 
     let event = conn
         .query_row(&format!("{EVENT_SELECT} WHERE e.id = ?1"), params![id], row_to_event)
         .map_err(map_err)?;
+    drop(conn);
+    crate::classify::spawn_auto(app, new_activity.into_iter().collect());
     Ok(event)
 }
 
-/// events 한 행을 넣거나 고친다(통계 재생성은 호출한 쪽에서). 반환: id.
-fn upsert_event(conn: &Connection, input: &SaveEventInput) -> Result<String, String> {
+/// events 한 행을 넣거나 고친다(통계 재생성은 호출한 쪽에서).
+/// 반환: (일정 id, 이번에 새로 생긴 활동 id).
+fn upsert_event(
+    conn: &Connection,
+    input: &SaveEventInput,
+) -> Result<(String, Option<String>), String> {
     let date = NaiveDate::parse_from_str(&input.date, "%Y-%m-%d").map_err(map_err)?;
     let weekday = date.weekday().num_days_from_monday() as i64;
-    let activity_id = resolve_activity(conn, &input.label).map_err(map_err)?;
+    let (activity_id, created) = resolve_activity_created(conn, &input.label).map_err(map_err)?;
     let tags_json = serde_json::to_string(&input.tags).unwrap_or_else(|_| "[]".into());
     let id = input.id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let ts = now_ms();
@@ -149,7 +159,7 @@ fn upsert_event(conn: &Connection, input: &SaveEventInput) -> Result<String, Str
                 activity_id, input.label.trim(), tags_json, input.source, ts, input.important],
     )
     .map_err(map_err)?;
-    Ok(id)
+    Ok((id, created.then_some(activity_id)))
 }
 
 /// 소프트 삭제(tombstone) + 통계 재생성.
@@ -298,9 +308,9 @@ pub fn save_day_note(state: State<AppState>, input: SaveDayNoteInput) -> Result<
 // 자동완성은 패턴 엔진이 맡고, 아래 커맨드는 자연어 입력 기능에서만 쓴다.
 // LLM 이 꺼져 있거나 Ollama 가 없어도 나머지 커맨드는 전혀 영향받지 않는다.
 
-const LLM_SETTINGS_KEY: &str = "llm_settings";
+pub(crate) const LLM_SETTINGS_KEY: &str = "llm_settings";
 
-fn load_llm_settings(conn: &Connection) -> LlmSettings {
+pub(crate) fn load_llm_settings(conn: &Connection) -> LlmSettings {
     conn.query_row(
         "SELECT value FROM meta WHERE key = ?1",
         params![LLM_SETTINGS_KEY],
@@ -395,9 +405,13 @@ pub async fn llm_parse(state: State<'_, AppState>, text: String) -> Result<Vec<L
 /// 사용자가 확인한 후보를 저장한다(source = 'llm'). 저장 직전에 현재 DB 기준으로
 /// 다시 검증하고, 하나라도 틀리면 아무것도 저장하지 않는다(트랜잭션).
 #[tauri::command]
-pub fn llm_commit(state: State<AppState>, items: Vec<LlmCommitItem>) -> Result<Vec<EventDto>, String> {
+pub fn llm_commit(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    items: Vec<LlmCommitItem>,
+) -> Result<Vec<EventDto>, String> {
     let conn = state.db.lock().map_err(map_err)?;
-    let ids = commit_llm_items(&conn, &items, today())?;
+    let (ids, new_activities) = commit_llm_items(&conn, &items, today())?;
     rebuild_stats(&conn, today()).map_err(map_err)?;
     let mut out = Vec::new();
     for id in ids {
@@ -406,14 +420,17 @@ pub fn llm_commit(state: State<AppState>, items: Vec<LlmCommitItem>) -> Result<V
                 .map_err(map_err)?,
         );
     }
+    drop(conn);
+    crate::classify::spawn_auto(app, new_activities);
     Ok(out)
 }
 
+/// 반환: (저장한 일정 id들, 이번에 새로 생긴 활동 id들).
 pub(crate) fn commit_llm_items(
     conn: &Connection,
     items: &[LlmCommitItem],
     today: NaiveDate,
-) -> Result<Vec<String>, String> {
+) -> Result<(Vec<String>, Vec<String>), String> {
     if items.is_empty() {
         return Err("저장할 일정이 없습니다".into());
     }
@@ -442,8 +459,9 @@ pub(crate) fn commit_llm_items(
 
     let tx = conn.unchecked_transaction().map_err(map_err)?;
     let mut ids = Vec::new();
+    let mut new_activities = Vec::new();
     for (date, start_block, span, label) in seen {
-        ids.push(upsert_event(
+        let (id, created) = upsert_event(
             &tx,
             &SaveEventInput {
                 id: None,
@@ -455,10 +473,12 @@ pub(crate) fn commit_llm_items(
                 source: "llm".into(),
                 important: false,
             },
-        )?);
+        )?;
+        ids.push(id);
+        new_activities.extend(created);
     }
     tx.commit().map_err(map_err)?;
-    Ok(ids)
+    Ok((ids, new_activities))
 }
 
 #[cfg(test)]
@@ -484,7 +504,7 @@ mod tests {
     #[test]
     fn commit_saves_with_llm_source() {
         let c = db();
-        let ids = commit_llm_items(&c, &[item("2026-12-21", 108, 12, "보고서"), item("2026-12-21", 156, 6, "운동")], today()).unwrap();
+        let (ids, _) = commit_llm_items(&c, &[item("2026-12-21", 108, 12, "보고서"), item("2026-12-21", 156, 6, "운동")], today()).unwrap();
         assert_eq!(ids.len(), 2);
         let (src, wd, sb, sp): (String, i64, i64, i64) = c
             .query_row("SELECT source, weekday, start_block, span FROM events WHERE label='보고서'", [], |r| {

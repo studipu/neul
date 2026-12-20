@@ -516,14 +516,21 @@ pub fn norm_key(label: &str) -> String {
 }
 
 /// 라벨에 해당하는 활동 id를 찾거나 새로 만든다.
+#[cfg(test)]
 pub fn resolve_activity(conn: &Connection, label: &str) -> rusqlite::Result<String> {
+    resolve_activity_created(conn, label).map(|(id, _)| id)
+}
+
+/// `resolve_activity` 와 같고, 이번에 새로 만든 활동이면 `true` 를 함께 돌려준다
+/// (처음 보는 제목만 LLM 카테고리 자동 지정 대상으로 삼기 위해).
+pub fn resolve_activity_created(conn: &Connection, label: &str) -> rusqlite::Result<(String, bool)> {
     let key = norm_key(label);
     if let Ok(id) = conn.query_row(
         "SELECT id FROM activities WHERE norm_key = ?1",
         params![key],
         |row| row.get::<_, String>(0),
     ) {
-        return Ok(id);
+        return Ok((id, false));
     }
     let id = uuid::Uuid::new_v4().to_string();
     // 기존 활동 수를 인덱스로 써서 서로 다른 활동마다 다른 색을 준다.
@@ -535,7 +542,7 @@ pub fn resolve_activity(conn: &Connection, label: &str) -> rusqlite::Result<Stri
         "INSERT INTO activities(id, norm_key, canonical, color) VALUES (?1, ?2, ?3, ?4)",
         params![id, key, label.trim(), color],
     )?;
-    Ok(id)
+    Ok((id, true))
 }
 
 /// 골든앵글(137.5°)로 색상환을 돌며 활동마다 시각적으로 잘 구분되는 색을 만든다.
