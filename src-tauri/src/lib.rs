@@ -3,9 +3,11 @@ mod db;
 mod engine;
 mod llm;
 mod models;
+mod recovery;
 mod time;
 
 use commands::AppState;
+use recovery::{AppPaths, StartupState};
 use std::sync::Mutex;
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -34,11 +36,21 @@ fn toggle_widget_window(app: tauri::AppHandle) {
 /// 위젯에서 호출 — 숨겨진 메인 창을 다시 띄운다.
 #[tauri::command]
 fn show_main_window(app: tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
+    show_main(&app);
+}
+
+/// 오늘 일일 백업을 별도 연결로 만든다(시작을 늦추지 않게). 실패해도 앱은 계속 돈다.
+fn spawn_daily_backup(db_path: std::path::PathBuf, backup_dir: std::path::PathBuf) {
+    std::thread::spawn(move || {
+        let res = rusqlite::Connection::open(&db_path)
+            .map_err(|e| e.to_string())
+            .and_then(|c| db::daily_backup(&c, &backup_dir, chrono::Local::now().date_naive()));
+        match res {
+            Ok(Some(p)) => log::info!("일일 백업: {}", p.display()),
+            Ok(None) => {}
+            Err(e) => log::warn!("일일 백업 실패: {e}"),
+        }
+    });
 }
 
 /// 떠 있는 미니 위젯 창(오늘 일정 글랜스)을 토글한다.
@@ -85,24 +97,89 @@ fn toggle_widget(app: &tauri::AppHandle) {
     }
 }
 
+/// 메인 창을 앞으로 가져온다(두 번째 실행, 트레이 "보이기").
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// 앱 데이터 폴더. 개발 빌드에서만 `SCHEDULE_AGENT_DATA_DIR` 로 바꿀 수 있다
+/// (실제 데이터를 건드리지 않고 복구 화면 등을 시험하기 위해서). 배포 빌드는 무시한다.
+fn data_dir(app: &tauri::App) -> Result<std::path::PathBuf, String> {
+    #[cfg(debug_assertions)]
+    if let Some(d) = std::env::var_os("SCHEDULE_AGENT_DATA_DIR") {
+        return Ok(d.into());
+    }
+    app.path()
+        .app_data_dir()
+        .map_err(|e| format!("앱 데이터 폴더를 찾을 수 없습니다: {e}"))
+}
+
+/// 패닉도 로그 파일에 남긴다(사용자가 문의할 때 진단용).
+fn install_panic_log() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("panic: {info}");
+        default(info);
+    }));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
+
     tauri::Builder::default()
+        // 두 번째 실행은 새 프로세스를 띄우지 않고 기존 창을 앞으로 가져온다.
+        // 같은 DB를 두 프로세스가 쓰지 않게 하는 장치이기도 하다. (가장 먼저 등록)
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        // 로그: 앱 로그 폴더에 5MB씩 최대 3개. 일정 라벨 같은 내용은 남기지 않는다.
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .targets([
+                    Target::new(TargetKind::LogDir { file_name: Some("app".into()) }),
+                    Target::new(TargetKind::Stdout),
+                ])
+                .level(log::LevelFilter::Info)
+                .max_file_size(5_000_000)
+                .rotation_strategy(RotationStrategy::KeepSome(3))
+                .timezone_strategy(TimezoneStrategy::UseLocal)
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            install_panic_log();
+            log::info!(
+                "시작: v{} ({} {})",
+                app.package_info().version,
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            );
+
             // 앱 데이터 디렉터리에 schedule.db 를 둔다 (로컬-퍼스트).
-            let dir = app
-                .path()
-                .app_data_dir()
-                .expect("앱 데이터 디렉터리를 찾을 수 없습니다");
+            let dir = data_dir(app)?;
             std::fs::create_dir_all(&dir)?;
-            let db_path = dir.join("schedule.db");
-            // 스키마가 낡았으면 open() 이 DB 파일을 백업한 뒤 마이그레이션한다.
-            let conn = db::open(&db_path, &dir.join("backups"))
-                .map_err(|e| format!("DB 열기 실패: {e}"))?;
-            // 시작 시 통계 캐시를 현재 날짜 기준으로 재계산.
-            db::rebuild_stats(&conn, chrono::Local::now().date_naive()).ok();
-            app.manage(AppState { db: Mutex::new(conn) });
+            let paths = AppPaths::new(dir, app.path().app_log_dir().ok());
+
+            // DB를 열지 못해도 앱은 뜬다 — 프론트가 복구 화면을 보여 준다.
+            // 스키마가 낡았으면 open() 이 backups/ 에 백업한 뒤 마이그레이션한다.
+            let error = match db::open(&paths.db_path, &paths.backup_dir) {
+                Ok(conn) => {
+                    // 시작 시 통계 캐시를 현재 날짜 기준으로 재계산.
+                    db::rebuild_stats(&conn, chrono::Local::now().date_naive()).ok();
+                    app.manage(AppState { db: Mutex::new(conn) });
+                    spawn_daily_backup(paths.db_path.clone(), paths.backup_dir.clone());
+                    None
+                }
+                Err(e) => {
+                    log::error!("DB 열기 실패: {e}");
+                    Some(e)
+                }
+            };
+            app.manage(StartupState { error });
+            app.manage(paths);
 
             // ── 메뉴바(상단바) 트레이 아이콘 ──────────────────────────
             let show_i = MenuItem::with_id(app, "show", "보이기", true, None::<&str>)?;
@@ -120,12 +197,7 @@ pub fn run() {
                 // 좌클릭은 창 토글, 우클릭(또는 길게)에서 메뉴를 띄운다.
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show" => {
-                        if let Some(win) = app.get_webview_window("main") {
-                            let _ = win.show();
-                            let _ = win.set_focus();
-                        }
-                    }
+                    "show" => show_main(app),
                     "hide" => {
                         if let Some(win) = app.get_webview_window("main") {
                             let _ = win.hide();
@@ -173,6 +245,11 @@ pub fn run() {
             commands::llm_status,
             commands::llm_parse,
             commands::llm_commit,
+            recovery::startup_status,
+            recovery::list_backups,
+            recovery::restore_backup,
+            recovery::open_folder,
+            recovery::restart_app,
             toggle_widget_window,
             show_main_window,
         ])

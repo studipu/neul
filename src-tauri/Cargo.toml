@@ -25,3 +25,5 @@ chrono = { version = "0.4", features = ["serde"] }
 log = "0.4"
 # 로컬 Ollama(HTTP) 호출용. TLS 없이 — loopback 만 허용하므로 필요 없음.
 ureq = { version = "2", default-features = false, features = ["json"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-log = "2"

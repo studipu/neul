@@ -90,3 +90,24 @@ export interface LlmCommitItem {
   span: number;
   label: string;
 }
+
+/** DB를 열 수 없는 이유(Rust db::OpenError). */
+export type OpenError =
+  | { kind: "too_new"; found: number; supported: number }
+  | { kind: "corrupt"; detail: string }
+  | { kind: "failed"; detail: string };
+
+export interface StartupStatus {
+  ok: boolean;
+  error: OpenError | null;
+  db_path: string;
+  backup_dir: string;
+}
+
+export interface BackupInfo {
+  name: string;
+  kind: "daily" | "migration";
+  size: number;
+  /** epoch ms */
+  modified: number;
+}

@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   ActivityDto,
+  BackupInfo,
   Candidate,
   DayNoteDto,
   EventDto,
@@ -11,6 +12,7 @@ import type {
   LlmSettings,
   LlmStatus,
   SaveEventInput,
+  StartupStatus,
   SuggestionResult,
 } from "../types";
 
@@ -76,4 +78,27 @@ export function llmParse(text: string): Promise<LlmCandidate[]> {
 /** 확인한 후보 저장(source='llm'). 하나라도 틀리면 아무것도 저장하지 않는다. */
 export function llmCommit(items: LlmCommitItem[]): Promise<EventDto[]> {
   return invoke("llm_commit", { items });
+}
+
+// ── 시작 상태 / 복구 ──────────────────────────────────────────
+
+export function startupStatus(): Promise<StartupStatus> {
+  return invoke("startup_status");
+}
+
+export function listBackups(): Promise<BackupInfo[]> {
+  return invoke("list_backups");
+}
+
+/** 성공하면 앱이 다시 시작되므로 돌아오지 않는다. */
+export function restoreBackup(name: string): Promise<void> {
+  return invoke("restore_backup", { name });
+}
+
+export function openFolder(which: "data" | "backups" | "logs"): Promise<void> {
+  return invoke("open_folder", { which });
+}
+
+export function restartApp(): Promise<void> {
+  return invoke("restart_app");
 }
