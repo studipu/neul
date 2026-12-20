@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 /// - 4: 5분 블록 (start_block 0..287) — v3 데이터는 start_block·span ×3.
 ///   화면 칸 단위(5/15/30/60분)는 저장과 분리돼 프론트에서 고른다.
 /// - 5: categories 표 + 기본 카테고리. activities.category 는 카테고리 id.
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 /// 마이그레이션 한 단계: `to - 1` → `to`.
 struct Migration {
@@ -26,6 +26,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration { to: 3, name: "events.important 컬럼", run: ensure_important_column },
     Migration { to: 4, name: "15분 → 5분 블록", run: migrate_15min_to_5min },
     Migration { to: 5, name: "카테고리", run: seed_default_categories },
+    Migration { to: 6, name: "구글 캘린더 보낸 기록", run: ensure_gcal_map },
 ];
 
 /// DB를 열 수 없는 이유. 프론트의 복구 화면이 종류별로 안내한다.
@@ -226,6 +227,16 @@ fn migrate_15min_to_5min(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 /// v2 -> v3: events.important 가 없으면 추가한다(예전 앱은 시작할 때마다 ALTER 를 시도했다).
+/// v5 -> v6: 구글 캘린더 보낸 기록 표. init_schema 가 이미 만들므로 확인만 한다
+/// (일정 데이터는 건드리지 않는다).
+fn ensure_gcal_map(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS gcal_map (
+            event_id TEXT PRIMARY KEY, gcal_id TEXT NOT NULL,
+            sig TEXT NOT NULL, synced_at INTEGER NOT NULL)",
+    )
+}
+
 fn ensure_important_column(conn: &Connection) -> rusqlite::Result<()> {
     if !has_column(conn, "events", "important")? {
         conn.execute(
@@ -470,6 +481,14 @@ pub(crate) fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
             span        INTEGER NOT NULL,
             count       INTEGER NOT NULL,
             PRIMARY KEY (weekday, block, activity_id, span)
+        );
+
+        -- 구글 캘린더로 보낸 기록(gcal.rs). 일정 하나 ↔ 구글 일정 하나.
+        CREATE TABLE IF NOT EXISTS gcal_map (
+            event_id  TEXT PRIMARY KEY,
+            gcal_id   TEXT NOT NULL,
+            sig       TEXT NOT NULL,          -- 보낸 내용 요약(바뀌면 다시 보냄)
+            synced_at INTEGER NOT NULL
         );
 
         -- 카테고리: 활동(activities.category)에 붙여 같은 색으로 묶는다

@@ -3,6 +3,7 @@ mod classify;
 mod commands;
 mod db;
 mod engine;
+mod gcal;
 mod llm;
 mod models;
 mod recovery;
@@ -289,6 +290,8 @@ pub fn run() {
                     db::rebuild_stats(&conn, chrono::Local::now().date_naive()).ok();
                     app.manage(AppState { db: Mutex::new(conn) });
                     spawn_daily_backup(paths.db_path.clone(), paths.backup_dir.clone());
+                    // 구글 캘린더 연동(선택). 연결돼 있지 않으면 아무것도 보내지 않는다.
+                    gcal::start_worker(app.handle().clone());
                     None
                 }
                 Err(e) => {
@@ -380,6 +383,11 @@ pub fn run() {
             commands::llm_commit,
             classify::llm_suggest_categories,
             classify::apply_activity_categories,
+            gcal::gcal_status,
+            gcal::gcal_save_settings,
+            gcal::gcal_connect,
+            gcal::gcal_sync_now,
+            gcal::gcal_disconnect,
             recovery::startup_status,
             recovery::list_backups,
             recovery::restore_backup,

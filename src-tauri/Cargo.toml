@@ -23,8 +23,12 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 log = "0.4"
-# 로컬 Ollama(HTTP) 호출용. TLS 없이 — loopback 만 허용하므로 필요 없음.
-ureq = { version = "2", default-features = false, features = ["json"] }
+# HTTP 클라이언트. 로컬 Ollama(http, loopback 만 허용)와 구글 캘린더 연동(https, 선택 기능)에 쓴다.
+ureq = { version = "2", default-features = false, features = ["json", "tls"] }
+# 구글 캘린더 연동: OAuth PKCE(sha2·base64), 토큰은 macOS 키체인에(keyring).
+sha2 = "0.10"
+base64 = "0.22"
+keyring = { version = "3", features = ["apple-native"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-log = "2"
 # 2.6+ 는 tauri 2.13 을 끌어온다. 프레임워크 업그레이드는 별도로 하기 위해 2.5 에 묶어 둔다.

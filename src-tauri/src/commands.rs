@@ -130,6 +130,7 @@ pub fn save_event(
         .map_err(map_err)?;
     drop(conn);
     crate::classify::spawn_auto(app, new_activity.into_iter().collect());
+    crate::gcal::poke();
     Ok(event)
 }
 
@@ -176,6 +177,7 @@ pub fn delete_event(state: State<AppState>, id: String) -> Result<(), String> {
         return Err("해당 일정을 찾을 수 없습니다".into());
     }
     rebuild_stats(&conn, today()).map_err(map_err)?;
+    crate::gcal::poke();
     Ok(())
 }
 
@@ -422,6 +424,7 @@ pub fn llm_commit(
     }
     drop(conn);
     crate::classify::spawn_auto(app, new_activities);
+    crate::gcal::poke();
     Ok(out)
 }
 

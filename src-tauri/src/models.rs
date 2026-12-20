@@ -144,3 +144,18 @@ pub struct ActivityCategoryInput {
     pub activity_id: String,
     pub category_id: Option<String>,
 }
+
+/// 설정 화면의 구글 캘린더 연동 상태 (비밀 값은 담지 않는다).
+#[derive(Debug, Clone, Serialize)]
+pub struct GcalStatus {
+    pub client_id: String,
+    pub has_secret: bool,
+    pub connected: bool,
+    pub sync_from: String,
+    pub calendar_ready: bool,
+    pub last_sync_at: Option<i64>,
+    pub last_error: Option<String>,
+    /// 아직 구글에 반영하지 못한 추가·수정·삭제 수.
+    pub pending: usize,
+    pub syncing: bool,
+}
