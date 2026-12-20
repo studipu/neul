@@ -162,7 +162,7 @@ fn install_panic_log() {
 }
 
 /// macOS 메뉴 막대: Tauri 기본 메뉴와 같은 구성·단축키에 한국어 이름만 붙인다.
-/// (기본 메뉴는 productName 인 "Neul" 과 영어 항목명을 쓴다.)
+/// (기본 메뉴는 영어 항목명을 쓴다.)
 #[cfg(target_os = "macos")]
 fn korean_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     use tauri::menu::{AboutMetadata, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
