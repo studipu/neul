@@ -11,6 +11,7 @@ fn main() {
             "delete_event",
             "get_day_notes",
             "get_day_suggestions",
+            "get_range",
             "get_suggestion",
             "get_week",
             "list_activities",

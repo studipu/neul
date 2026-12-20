@@ -82,6 +82,31 @@ pub fn get_week(state: State<AppState>, week_start: String) -> Result<Vec<EventD
     Ok(out)
 }
 
+/// 기간(from..=to, YYYY-MM-DD)의 모든 일정 — 월간 달력용. 최대 62일.
+#[tauri::command]
+pub fn get_range(state: State<AppState>, from: String, to: String) -> Result<Vec<EventDto>, String> {
+    let conn = state.db.lock().map_err(map_err)?;
+    range_events(&conn, &from, &to)
+}
+
+fn range_events(conn: &Connection, from: &str, to: &str) -> Result<Vec<EventDto>, String> {
+    let f = NaiveDate::parse_from_str(from, "%Y-%m-%d").map_err(map_err)?;
+    let t = NaiveDate::parse_from_str(to, "%Y-%m-%d").map_err(map_err)?;
+    if t < f || (t - f).num_days() > 62 {
+        return Err("기간이 잘못됐습니다(최대 62일)".into());
+    }
+    let mut stmt = conn
+        .prepare(&format!(
+            "{EVENT_SELECT} WHERE e.deleted = 0 AND e.date BETWEEN ?1 AND ?2 \
+             ORDER BY e.date, e.start_block"
+        ))
+        .map_err(map_err)?;
+    let rows = stmt
+        .query_map(params![from, to], row_to_event)
+        .map_err(map_err)?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(map_err)
+}
+
 /// 일정 저장(신규/수정). 활동 정규화 + 통계 캐시 재생성까지 처리한다.
 #[tauri::command]
 pub fn save_event(state: State<AppState>, input: SaveEventInput) -> Result<EventDto, String> {
@@ -482,5 +507,18 @@ mod tests {
         assert!(commit_llm_items(&c, &[item("2026-12-22", 30, 12, "a"), item("2026-12-22", 36, 6, "b")], today()).is_err());
         assert!(commit_llm_items(&c, &[], today()).is_err());
         assert_eq!(count(&c), 1);
+    }
+
+    #[test]
+    fn range_returns_live_events_in_order_and_checks_bounds() {
+        let c = db();
+        commit_llm_items(&c, &[item("2026-12-22", 144, 12, "점심"), item("2026-12-21", 108, 12, "회의")], today()).unwrap();
+        commit_llm_items(&c, &[item("2027-01-05", 108, 6, "밖")], today()).unwrap();
+        let evs = range_events(&c, "2026-11-30", "2027-01-03").unwrap();
+        let labels: Vec<_> = evs.iter().map(|e| e.label.as_str()).collect();
+        assert_eq!(labels, ["회의", "점심"]);
+        assert!(range_events(&c, "2026-12-01", "2027-03-01").is_err());
+        assert!(range_events(&c, "2026-12-10", "2026-12-01").is_err());
+        assert!(range_events(&c, "12/01", "2026-12-31").is_err());
     }
 }

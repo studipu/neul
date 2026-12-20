@@ -359,6 +359,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_week,
+            commands::get_range,
             commands::save_event,
             commands::delete_event,
             commands::get_suggestion,

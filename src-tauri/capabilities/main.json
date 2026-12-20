@@ -8,6 +8,7 @@
   "permissions": [
     "core:default",
     "allow-get-week",
+    "allow-get-range",
     "allow-save-event",
     "allow-delete-event",
     "allow-get-suggestion",
