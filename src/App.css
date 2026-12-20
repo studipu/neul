@@ -21,5 +21,98 @@
 
 .actions {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+}
+
+/* vertical divider separating secondary icons from the primary action */
+.topbar__divider {
+  width: 1px;
+  height: 22px;
+  background: var(--ds-line-strong);
+  margin: 0 5px;
+}
+
+.btn-icon-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 활성화된 아이콘 토글(예: 메모 표시 켜짐) */
+.ds-btn--icon.is-on {
+  color: var(--ds-accent);
+}
+
+/* ── 호버 툴팁(아이콘 버튼 설명) ─────────────────────────── */
+.tip {
+  position: relative;
+}
+.tip::after,
+.tip::before {
+  position: absolute;
+  left: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease 0.2s;
+  z-index: 200;
+}
+.tip::after {
+  content: attr(data-tip);
+  top: calc(100% + 8px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: var(--ds-panel-2);
+  color: var(--ds-text);
+  border: 1px solid var(--ds-line-strong);
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.tip::before {
+  content: "";
+  top: calc(100% + 3px);
+  transform: translateX(-50%) rotate(45deg);
+  width: 8px;
+  height: 8px;
+  background: var(--ds-panel-2);
+  border-left: 1px solid var(--ds-line-strong);
+  border-top: 1px solid var(--ds-line-strong);
+}
+.tip:hover::after,
+.tip:hover::before,
+.tip:focus-visible::after,
+.tip:focus-visible::before {
+  opacity: 1;
+}
+
+/* ── 요일 메모 셀(헤더 아래 3줄 인라인 에디터) ───────────────── */
+.daynote-cell {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  resize: none;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--ds-text);
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1.35;
+  padding: 3px 5px;
+  border-radius: var(--ds-radius);
+  transition: background 0.12s;
+}
+.daynote-cell::placeholder {
+  color: var(--ds-muted);
+  opacity: 0.7;
+}
+.daynote-cell:hover {
+  background: var(--ds-cell-hover);
+}
+.daynote-cell:focus {
+  background: var(--ds-panel-2);
+  box-shadow: inset 0 0 0 1px var(--ds-accent);
 }

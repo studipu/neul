@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   ActivityDto,
   Candidate,
+  DayNoteDto,
   EventDto,
   SaveEventInput,
   SuggestionResult,
@@ -36,4 +37,15 @@ export function getDaySuggestions(
 
 export function listActivities(): Promise<ActivityDto[]> {
   return invoke("list_activities");
+}
+
+export function getDayNotes(weekStart: string): Promise<DayNoteDto[]> {
+  return invoke("get_day_notes", { weekStart });
+}
+
+export function saveDayNote(input: {
+  date: string;
+  text: string;
+}): Promise<void> {
+  return invoke("save_day_note", { input });
 }

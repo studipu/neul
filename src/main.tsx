@@ -8,6 +8,9 @@ import { Widget } from "./Widget";
 const isWidget =
   new URLSearchParams(window.location.search).get("view") === "widget";
 
+// 위젯 전용 스타일(투명 배경 등)이 메인 창으로 새지 않도록 마커를 단다.
+if (isWidget) document.documentElement.classList.add("is-widget");
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>{isWidget ? <Widget /> : <App />}</React.StrictMode>,
 );

@@ -1,3 +1,4 @@
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { EventBlock } from "../EventBlock/EventBlock";
 import { GhostSuggestion } from "../GhostSuggestion/GhostSuggestion";
 import type {
@@ -27,6 +28,19 @@ export interface DayColumnProps<E extends ScheduleEntry = ScheduleEntry> {
   onCellMouseEnter?: (block: number) => void;
   onOpen: (block: number) => void;
   onEventContext: (event: E, x: number, y: number) => void;
+  /** Mouse pressed on an event block — may begin a move drag. `grabOffset` is
+     how many blocks below the event's start the pointer landed. */
+  onEventMouseDown?: (
+    event: E,
+    grabOffset: number,
+    e: ReactMouseEvent<HTMLDivElement>
+  ) => void;
+  /** Drop preview for this column while an event is being dragged. */
+  dragPreview?: { block: number; span: number; label: string; copy: boolean };
+  /** Id of the event currently being dragged (dimmed at its origin). */
+  draggingId?: string;
+  /** Copy/cut marquee range for this column. */
+  marquee?: { start: number; end: number; cut: boolean };
   ghost?: GhostState;
   editing: EditingCell | null;
   onEditChange: (value: string) => void;
@@ -57,6 +71,10 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
     onCellMouseEnter,
     onOpen,
     onEventContext,
+    onEventMouseDown,
+    dragPreview,
+    draggingId,
+    marquee,
     ghost,
     editing,
     onEditChange,
@@ -84,11 +102,14 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
 
   return (
     <div className={"ds-day-col" + (isToday ? " ds-day-col--today" : "")} style={{ height }}>
-      {/* background cells (click target + grid lines) */}
+      {/* background cells (click target + grid lines). data-col/data-block let a
+         move drag resolve the cell under the pointer via elementsFromPoint. */}
       {visibleBlocks.map((b) => (
         <div
           key={b}
           className={"ds-bg-cell" + (isHourStart(b) ? " ds-bg-cell--hour" : "")}
+          data-col={col}
+          data-block={b}
           style={{ top: top(b), height: rowHeight }}
           onMouseDown={(e) => {
             e.preventDefault();
@@ -103,13 +124,23 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
       {starts.map((ev) => (
         <EventBlock
           key={ev.id}
+          className={draggingId === ev.id ? "ds-event--dragging" : undefined}
           label={ev.label}
           color={ev.color}
-          style={{ top: top(ev.start_block) + 1, height: ev.span * rowHeight - 2 }}
-          title={`${ev.label} · ${ev.span * 30}분`}
+          important={ev.important}
+          style={{ top: top(ev.start_block), height: ev.span * rowHeight }}
+          title={`${ev.label} · ${ev.span * 30}분 (끌어서 이동, Ctrl+끌기로 복사)`}
           onMouseDown={(e) => {
             e.preventDefault();
             onSelect(ev.start_block);
+            if (onEventMouseDown) {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const grab = Math.min(
+                ev.span - 1,
+                Math.max(0, Math.floor((e.clientY - rect.top) / rowHeight))
+              );
+              onEventMouseDown(ev, grab, e);
+            }
           }}
           onDoubleClick={() => onOpen(ev.start_block)}
           onContextMenu={(e) => {
@@ -132,6 +163,33 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
             height: Math.max(1, ghost.span) * rowHeight - 2,
           }}
         />
+      )}
+
+      {/* copy/cut marquee (marching ants over the source range) */}
+      {marquee && (
+        <div
+          className={"ds-marquee" + (marquee.cut ? " ds-marquee--cut" : "")}
+          style={{
+            top: top(marquee.start),
+            height: (marquee.end - marquee.start + 1) * rowHeight,
+          }}
+        />
+      )}
+
+      {/* drop preview while dragging an event onto this column */}
+      {dragPreview && (
+        <div
+          className={"ds-drop" + (dragPreview.copy ? " ds-drop--copy" : "")}
+          style={{
+            top: top(dragPreview.block),
+            height: dragPreview.span * rowHeight,
+          }}
+        >
+          <span className="ds-drop__label">
+            {dragPreview.copy ? "+ " : ""}
+            {dragPreview.label}
+          </span>
+        </div>
       )}
 
       {/* selection ring (single cell or multi-block range) */}

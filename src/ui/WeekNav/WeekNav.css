@@ -1,10 +1,44 @@
 .ds-weeknav {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
+
+/* segmented control: prev | today | next */
+.ds-weeknav__seg {
+  display: inline-flex;
+  background: var(--ds-panel-2);
+  border: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius-lg);
+  overflow: hidden;
+}
+.ds-weeknav__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 12px;
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--ds-line-strong);
+  color: var(--ds-text);
+  font-family: inherit;
+  font-size: var(--ds-font-sm);
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.ds-weeknav__btn:first-child {
+  border-left: none;
+}
+.ds-weeknav__btn:hover {
+  background: var(--ds-surface-hover);
+}
+.ds-weeknav__btn--today {
+  font-weight: 600;
+}
+
 .ds-weeknav__label {
-  margin-left: 8px;
   font-size: var(--ds-font-sm);
   color: var(--ds-muted);
   font-variant-numeric: tabular-nums;

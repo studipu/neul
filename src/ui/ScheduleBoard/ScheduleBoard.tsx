@@ -1,9 +1,11 @@
-import type { KeyboardEvent, ReactNode, Ref } from "react";
+import type { KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from "react";
 import { DayColumn } from "./DayColumn";
 import type {
   CellOccupant,
+  DragPreview,
   EditingCell,
   GhostState,
+  Marquee,
   ScheduleEntry,
   SelectedCell,
   Selection,
@@ -17,11 +19,18 @@ export interface ColumnHead {
   sub?: ReactNode;
   /** Highlights the column (e.g. today). */
   isToday?: boolean;
+  /** Right-side action slot in the header (e.g. a memo button). */
+  action?: ReactNode;
+  /** Second header line, e.g. a starred "important" summary. */
+  importantLabel?: ReactNode;
 }
 
 export interface ScheduleBoardProps<E extends ScheduleEntry = ScheduleEntry> {
   /** One head per column, left to right. */
   columns: ColumnHead[];
+  /** Optional per-column cells rendered as a row under the header (e.g. day memos).
+     When set, its length must equal `columns`; when omitted, no note row shows. */
+  noteCells?: ReactNode[];
   /** Block indices to render, top to bottom (a contiguous, possibly clipped range). */
   visibleBlocks: number[];
   /** First block index in `visibleBlocks`; used as the vertical origin. */
@@ -44,6 +53,18 @@ export interface ScheduleBoardProps<E extends ScheduleEntry = ScheduleEntry> {
   onCellMouseEnter?: (col: number, block: number) => void;
   onOpen: (col: number, block: number) => void;
   onEventContext: (event: E, x: number, y: number) => void;
+  /** Mouse pressed on an event block — the caller may start a move drag.
+     `grabOffset` is how many blocks below the event's start the pointer landed. */
+  onEventMouseDown?: (
+    col: number,
+    event: E,
+    grabOffset: number,
+    e: ReactMouseEvent<HTMLDivElement>
+  ) => void;
+  /** Live drop preview while an event block is being dragged. */
+  dragPreview?: DragPreview;
+  /** Excel-style copy/cut marquee over the source range. */
+  marquee?: Marquee;
 
   ghost?: GhostState;
   editing: EditingCell | null;
@@ -65,6 +86,7 @@ const DEFAULT_ROW_H = 28;
    with the caller; this component renders it and reports interactions. */
 export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
   columns,
+  noteCells,
   visibleBlocks,
   rangeStart,
   rowHeight = DEFAULT_ROW_H,
@@ -78,6 +100,9 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
   onCellMouseEnter,
   onOpen,
   onEventContext,
+  onEventMouseDown,
+  dragPreview,
+  marquee,
   ghost,
   editing,
   onEditChange,
@@ -92,7 +117,12 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
   };
 
   return (
-    <div className="ds-board" tabIndex={0} ref={boardRef} onKeyDown={onKeyDown}>
+    <div
+      className={"ds-board" + (dragPreview ? " ds-board--dragging" : "")}
+      tabIndex={0}
+      ref={boardRef}
+      onKeyDown={onKeyDown}
+    >
       {/* header row: column labels */}
       <div className="ds-grid-head" style={gridCols}>
         <div className="ds-time-col-head" />
@@ -101,11 +131,31 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
             key={col}
             className={"ds-day-head" + (c.isToday ? " ds-day-head--today" : "")}
           >
-            <span className="ds-day-head__label">{c.label}</span>
-            {c.sub != null && <span className="ds-day-head__sub">{c.sub}</span>}
+            <div className="ds-day-head__row">
+              <span className="ds-day-head__label">{c.label}</span>
+              {c.sub != null && <span className="ds-day-head__sub">{c.sub}</span>}
+              {c.action != null && (
+                <span className="ds-day-head__action">{c.action}</span>
+              )}
+            </div>
+            {c.importantLabel != null && (
+              <div className="ds-day-head__important">{c.importantLabel}</div>
+            )}
           </div>
         ))}
       </div>
+
+      {/* optional per-day note row under the header */}
+      {noteCells && (
+        <div className="ds-grid-notes" style={gridCols}>
+          <div className="ds-notes-gutter" />
+          {noteCells.map((cell, col) => (
+            <div key={col} className="ds-notes-cell">
+              {cell}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* body */}
       <div className="ds-grid-body" style={gridCols}>
@@ -153,6 +203,16 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
               }
               onOpen={(block) => onOpen(col, block)}
               onEventContext={onEventContext}
+              onEventMouseDown={
+                onEventMouseDown
+                  ? (ev, grab, e) => onEventMouseDown(col, ev, grab, e)
+                  : undefined
+              }
+              dragPreview={
+                dragPreview && dragPreview.col === col ? dragPreview : undefined
+              }
+              draggingId={dragPreview?.id}
+              marquee={marquee && marquee.col === col ? marquee : undefined}
               ghost={ghost && ghost.col === col ? ghost : undefined}
               editing={editing}
               onEditChange={onEditChange}

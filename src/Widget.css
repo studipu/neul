@@ -1,90 +1,208 @@
-/* 미니 위젯 — 투명 창 위에 떠 있는 둥근 패널 (테마 토큰 연동) */
-html,
-body,
-#root {
+/* 미니 위젯 — 네이티브 vibrancy(NSVisualEffectView) 위의 둥근 프로스티드 패널.
+   투명 배경이어야 뒤의 vibrancy 블러가 비친다. 위젯 창(html.is-widget)에만 적용. */
+html.is-widget,
+html.is-widget body,
+html.is-widget #root {
   height: 100%;
-  background: transparent; /* 투명 창 → 둥근 모서리가 보이도록 */
+  margin: 0;
+  background: transparent !important;
+}
+
+/* 글라스 표면/경계 (테마별). 배경(바탕화면)이 블러되어 비친다. */
+:root {
+  --w-glass: rgba(22, 26, 42, 0.58);
+  --w-border: rgba(255, 255, 255, 0.1);
+  --w-hairline: rgba(255, 255, 255, 0.07);
+  --w-now: rgba(124, 156, 245, 0.16);
+  --w-sheen: rgba(255, 255, 255, 0.12);
+  --w-tint: rgba(16, 19, 32, 0.4); /* vibrancy 위 다크 틴트 */
+}
+:root[data-theme="light"] {
+  --w-glass: rgba(255, 255, 255, 0.72);
+  --w-border: rgba(255, 255, 255, 0.55);
+  --w-hairline: rgba(20, 24, 40, 0.06);
+  --w-now: rgba(79, 86, 214, 0.12);
+  --w-sheen: rgba(255, 255, 255, 0.7);
+  --w-tint: rgba(255, 255, 255, 0.5); /* vibrancy 위 라이트 틴트 */
 }
 
 .widget {
-  height: 100vh;
+  height: auto;
+  min-height: 100px;
   display: flex;
   flex-direction: column;
-  background: var(--ds-panel);
-  border: 1px solid var(--ds-line-strong);
-  border-radius: 14px;
+  /* 네이티브 vibrancy 블러 위에 얇은 테마 틴트(텍스트 대비 확보) + 둥근 모서리.
+     모서리는 vibrancy(18px)와 동일하게 맞춘다. */
+  background: var(--w-tint);
+  border-radius: 18px;
   overflow: hidden;
   color: var(--ds-text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
 }
 
+/* ── 헤더 ───────────────────────────────── */
 .widget__bar {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 12px;
-  background: var(--ds-panel-2);
-  border-bottom: 1px solid var(--ds-line);
-  cursor: grab; /* 드래그로 창 이동 */
+  padding: 13px 14px 11px;
+  border-bottom: 1px solid var(--w-hairline);
+  cursor: grab;
 }
-.widget__title {
-  font-size: var(--ds-font-sm);
-  font-weight: 650;
+.widget__bar:active {
+  cursor: grabbing;
+}
+.widget__head {
+  min-width: 0;
+}
+.widget__date {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.widget__dow {
+  font-weight: 600;
+  color: var(--ds-muted);
+}
+.widget__sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+}
+.widget__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.widget__clock {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
 }
 .widget__x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
   background: transparent;
   border: none;
   color: var(--ds-muted);
-  font-size: 13px;
+  border-radius: 7px;
   cursor: pointer;
-  padding: 2px 6px;
-  border-radius: var(--ds-radius);
+  transition: background 0.16s ease, color 0.16s ease;
 }
 .widget__x:hover {
   background: var(--ds-cell-hover);
   color: var(--ds-text);
 }
+.widget__x:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 1px;
+}
 
+/* ── 목록 ───────────────────────────────── */
 .widget__list {
   flex: 1;
   overflow: auto;
   padding: 6px;
+  max-height: 440px; /* 일정이 많을 때만 스크롤; 창은 내용 높이에 맞춰 줄어듦 */
 }
+
 .widget__empty {
-  padding: 24px 12px;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 26px 12px;
   color: var(--ds-muted);
   font-size: var(--ds-font-sm);
 }
 
-.widget__item {
+.w-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 8px;
-  border-radius: var(--ds-radius);
+  gap: 10px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  cursor: pointer; /* 클릭하면 메인 창이 다시 뜬다 */
+  transition: background 0.16s ease;
 }
-.widget__item:hover {
+.w-item:hover {
   background: var(--ds-cell-hover);
 }
-.widget__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+
+.w-item__bar {
+  width: 3px;
+  align-self: stretch;
+  min-height: 26px;
+  border-radius: 3px;
   flex: none;
 }
-.widget__time {
-  font-size: var(--ds-font-xs);
-  color: var(--ds-muted);
+
+.w-item__time {
+  display: flex;
+  flex-direction: column;
+  width: 42px;
+  flex: none;
   font-variant-numeric: tabular-nums;
-  width: 40px;
-  flex: none;
+  line-height: 1.25;
 }
-.widget__label {
+.w-item__start {
+  font-size: 13px;
+  font-weight: 700;
+}
+.w-item__end {
+  font-size: 10px;
+  color: var(--ds-muted);
+}
+
+.w-item__label {
+  flex: 1;
+  min-width: 0;
   font-size: var(--ds-font-sm);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.w-item__tag {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: var(--ds-muted);
+  border: 1px solid var(--w-hairline);
+}
+.w-item__tag--now {
+  color: var(--ds-accent-ink);
+  background: var(--ds-accent);
+  border-color: transparent;
+}
+
+/* 상태: 지난 일정은 흐리게, 진행 중은 강조 */
+.w-item--past {
+  opacity: 0.45;
+}
+.w-item--now {
+  background: var(--w-now);
+}
+.w-item--now .w-item__bar {
+  width: 4px;
+}
+.w-item--now .w-item__start {
+  color: var(--ds-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget__x,
+  .w-item {
+    transition: none;
+  }
 }

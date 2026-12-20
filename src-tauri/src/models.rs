@@ -24,6 +24,8 @@ pub struct EventDto {
     /// autocomplete | manual | llm
     pub source: String,
     pub updated_at: i64,
+    /// 중요 표시(⭐)
+    pub important: bool,
 }
 
 /// 프론트에서 일정을 저장할 때 들어오는 입력.
@@ -39,10 +41,28 @@ pub struct SaveEventInput {
     pub tags: Vec<String>,
     #[serde(default = "default_source")]
     pub source: String,
+    /// 없으면 false. 수정 시엔 프론트가 기존 값을 함께 보낸다.
+    #[serde(default)]
+    pub important: bool,
 }
 
 fn default_source() -> String {
     "manual".to_string()
+}
+
+/// 날짜별 메모.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DayNoteDto {
+    /// YYYY-MM-DD
+    pub date: String,
+    pub text: String,
+}
+
+/// 메모 저장 입력.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SaveDayNoteInput {
+    pub date: String,
+    pub text: String,
 }
 
 /// 정규화된 활동.

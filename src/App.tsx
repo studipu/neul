@@ -5,6 +5,7 @@ import type { EventDto, SuggestionResult } from "./types";
 import {
   addDays,
   blockToTime,
+  fromISO,
   isHourStart,
   mondayOf,
   toISO,
@@ -20,9 +21,30 @@ import {
   ScheduleBoard,
   WeekNav,
 } from "./ui";
-import type { ColumnHead, GhostState } from "./ui";
+import type { ColumnHead, DragPreview, GhostState, Marquee } from "./ui";
 import { Settings } from "./Settings";
 import type { AlignH, AlignV } from "./Settings";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  ChevronLeft,
+  ChevronRight,
+  GearIcon,
+  MemoIcon,
+  MoonIcon,
+  SparklesIcon,
+  SunIcon,
+  SunriseIcon,
+  WidgetIcon,
+} from "./icons";
+
+// 미니 위젯 창 토글 — Rust 쪽에서 생성(투명/그림자제거가 확실히 적용됨).
+async function toggleWidgetWindow() {
+  try {
+    await invoke("toggle_widget_window");
+  } catch {
+    /* 무시 */
+  }
+}
 
 const FULL_RANGE: [number, number] = [0, 47];
 const DAY_RANGE: [number, number] = [14, 46]; // 07:00 ~ 23:00
@@ -38,11 +60,111 @@ interface Editing {
   value: string;
   eventId?: string;
   span: number;
+  important?: boolean;
+}
+
+/** 블록을 끌어서 옮기는 중의 상태. `grab`은 블록의 시작에서 몇 칸 아래를
+   잡았는지 — 잡은 지점이 커서 밑에 그대로 오도록 대상 위치를 보정한다. */
+interface DragMove {
+  id: string;
+  span: number;
+  label: string;
+  important: boolean;
+  srcCol: number;
+  srcBlock: number;
+  grab: number;
+  col: number;
+  block: number;
+  /** Ctrl/Cmd/Alt를 누른 채 끌면 이동이 아니라 복사. */
+  copy: boolean;
+}
+
+/** 클립보드에 담긴 칸 하나(복사한 범위의 시작 기준 오프셋). */
+interface ClipCell {
+  offset: number;
+  span: number;
+  label: string;
+  important: boolean;
+}
+
+/** 엑셀식 클립보드 — 복사한 범위 전체(빈 칸 포함)를 기억한다. */
+interface ClipData {
+  cells: ClipCell[];
+  /** 복사한 범위의 블록 수. 빈 칸까지 포함하므로 붙여넣기 폭이 된다. */
+  len: number;
+  cut: boolean;
+  /** 원본 열/시작 블록 (외부 텍스트에서 온 경우 -1). */
+  col: number;
+  start: number;
+  /** 원본 주(마퀴를 그 주에서만 보이게 하기 위함). */
+  week: string;
+  /** 시스템 클립보드에 써 둔 텍스트 — 외부 복사와 구분하는 데 쓴다. */
+  text: string;
+  /** 시스템 클립보드 쓰기에 성공했는지. 실패했으면 붙여넣기 때 시스템
+     클립보드를 참고하지 않고 이 내부 클립보드만 믿는다. */
+  synced: boolean;
+  /** 잘라내기 확정 시 지울 원본 이벤트 id. */
+  ids: string[];
+}
+
+/** 되돌리기용 스냅샷 — 한 주의 일정 전체를 바꾸기 직전 상태로 담아둔다.
+   개별 동작의 역연산을 만드는 대신 스냅샷을 되돌리므로, 붙여넣기처럼
+   여러 번의 삭제+저장으로 이뤄진 동작도 한 번에 취소된다. */
+interface Snapshot {
+  week: string; // 그 주의 월요일(ISO)
+  events: EventDto[];
+}
+
+/** 두 일정이 사용자 눈에 같은지(되돌릴 때 불필요한 저장을 건너뛰기 위함). */
+function sameEvent(a: EventDto, b: EventDto): boolean {
+  return (
+    a.date === b.date &&
+    a.start_block === b.start_block &&
+    a.span === b.span &&
+    a.label === b.label &&
+    a.important === b.important
+  );
+}
+
+/** 포인터 아래의 (열, 블록)을 배경 칸의 data-* 속성으로 찾는다. */
+function cellFromPoint(x: number, y: number): { col: number; block: number } | null {
+  for (const el of document.elementsFromPoint(x, y)) {
+    const ds = (el as HTMLElement).dataset;
+    if (ds && ds.col !== undefined && ds.block !== undefined) {
+      return { col: Number(ds.col), block: Number(ds.block) };
+    }
+  }
+  return null;
+}
+
+/** 외부(엑셀·텍스트 편집기)에서 복사한 문자열을 칸 목록으로 읽는다.
+   한 줄 = 30분 한 블록, 라벨 아래의 빈 줄은 그 라벨의 병합 연장으로 본다
+   (엑셀에서 세로 병합 셀을 복사하면 나오는 모양과 같다). */
+function parseClipText(text: string): { cells: ClipCell[]; len: number } | null {
+  if (!text.trim()) return null;
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  const cells: ClipCell[] = [];
+  lines.forEach((line, i) => {
+    const label = line.split("\t")[0].trim(); // 여러 열이면 첫 열만 사용
+    if (!label) {
+      const last = cells[cells.length - 1];
+      if (last && last.offset + last.span === i) last.span += 1;
+      return;
+    }
+    cells.push({ offset: i, span: 1, label, important: false });
+  });
+  return cells.length ? { cells, len: lines.length } : null;
 }
 
 export default function App() {
   const [weekStart, setWeekStart] = useState<Date>(() => mondayOf(new Date()));
   const [events, setEvents] = useState<EventDto[]>([]);
+  // 날짜별 메모(ISO 날짜 키) + 메모 행 표시 여부(토글, 기본 표시)
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [showNotes, setShowNotes] = useState<boolean>(
+    () => localStorage.getItem("showNotes") !== "false"
+  );
   const [selected, setSelected] = useState<Selected>({ col: 0, block: 18 });
   // 다중 선택의 고정 끝점(블록). null이면 단일 선택(헤드 = selected.block).
   const [anchor, setAnchor] = useState<number | null>(null);
@@ -93,6 +215,28 @@ export default function App() {
   const draggingRef = useRef(false);
   const dragColRef = useRef<number | null>(null);
 
+  // 일정 블록을 잡아 다른 칸으로 옮기는 드래그. 화면용 state와 리스너용 ref를
+  // 함께 둔다(window 리스너는 최신 state를 못 보므로 ref가 진짜 출처).
+  const [drag, setDrag] = useState<DragMove | null>(null);
+  const dragMoveRef = useRef<DragMove | null>(null);
+  // 눌렀지만 아직 임계값을 못 넘긴 상태(그냥 클릭일 수도 있으므로 대기).
+  const pendingDragRef = useRef<{
+    ev: EventDto;
+    grab: number;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  // 엑셀식 복사/잘라내기 클립보드.
+  const [clip, setClip] = useState<ClipData | null>(null);
+
+  // 되돌리기/다시 실행 스택 + 현재 상태(스냅샷 뜨기용) 미러.
+  const [undoStack, setUndoStack] = useState<Snapshot[]>([]);
+  const [redoStack, setRedoStack] = useState<Snapshot[]>([]);
+  const snapRef = useRef<Snapshot>({ week: "", events: [] });
+  // 되돌리기가 진행 중일 때 중복 실행을 막는다(연타 시 순서 꼬임 방지).
+  const undoBusyRef = useRef(false);
+
   const [rangeStart, rangeEnd] = showDawn ? FULL_RANGE : DAY_RANGE;
   const visibleBlocks = useMemo(
     () => Array.from({ length: rangeEnd - rangeStart + 1 }, (_, i) => rangeStart + i),
@@ -105,7 +249,13 @@ export default function App() {
   // ── 주 데이터 로드 ──────────────────────────────────────────
   const reload = useCallback(async () => {
     const ws = toISO(weekStart);
-    setEvents(await api.getWeek(ws));
+    const [evs, ns] = await Promise.all([api.getWeek(ws), api.getDayNotes(ws)]);
+    setEvents(evs);
+    snapRef.current = { week: ws, events: evs }; // 렌더를 기다리지 않고 바로 반영
+
+    const map: Record<string, string> = {};
+    for (const n of ns) map[n.date] = n.text;
+    setNotes(map);
   }, [weekStart]);
 
   useEffect(() => {
@@ -171,7 +321,7 @@ export default function App() {
   const candidates = suggestion?.candidates ?? [];
   const current = candidates[candIdx];
   const ghostActive =
-    !!suggestion?.show && !!current && !dismissed && !editing && selLen === 1;
+    !!suggestion?.show && !!current && !dismissed && !editing && !drag && selLen === 1;
 
   const ghost: GhostState | undefined =
     ghostActive && current
@@ -186,8 +336,86 @@ export default function App() {
         }
       : undefined;
 
+  // 화면에 보이는 주/일정을 항상 미러링해 둔다 — 변경 직전에 이 값을 스택에 쌓는다.
+  useEffect(() => {
+    snapRef.current = { week: toISO(weekStart), events };
+  }, [events, weekStart]);
+
   // ── 동작들 ────────────────────────────────────────────────
   const focusBoard = () => boardRef.current?.focus();
+
+  // ── 되돌리기 / 다시 실행 ────────────────────────────────────
+  // 무언가 바꾸기 "직전"에 부른다. 새 동작이 생기면 다시 실행 스택은 버린다.
+  const pushUndo = useCallback(() => {
+    setUndoStack((s) => [...s.slice(-49), snapRef.current]);
+    setRedoStack([]);
+  }, []);
+
+  // DB를 스냅샷 상태에 맞춘다. delete_event가 소프트 삭제라 같은 id로 다시
+  // 저장하면 되살아나므로, 지워진 일정도 id 그대로 복원된다.
+  const applySnapshot = useCallback(async (snap: Snapshot, curr: EventDto[]) => {
+    const targetById = new Map(snap.events.map((e) => [e.id, e]));
+    const currById = new Map(curr.map((e) => [e.id, e]));
+    // 1) 지금은 있는데 스냅샷엔 없는 것 → 삭제
+    for (const e of curr) if (!targetById.has(e.id)) await api.deleteEvent(e.id);
+    // 2) 스냅샷에 있는 것 → 사라졌거나 달라졌으면 저장(복원/갱신 모두 처리)
+    for (const e of snap.events) {
+      const c = currById.get(e.id);
+      if (c && sameEvent(c, e)) continue;
+      await api.saveEvent({
+        id: e.id,
+        date: e.date,
+        start_block: e.start_block,
+        span: e.span,
+        label: e.label,
+        tags: e.tags,
+        source: e.source,
+        important: e.important,
+      });
+    }
+  }, []);
+
+  // 한 걸음 되돌리거나(dir="undo") 다시 실행한다(dir="redo").
+  const stepHistory = useCallback(
+    async (dir: "undo" | "redo") => {
+      if (undoBusyRef.current) return;
+      const from = dir === "undo" ? undoStack : redoStack;
+      const snap = from[from.length - 1];
+      if (!snap) return;
+      undoBusyRef.current = true;
+      try {
+        const viewing = snapRef.current.week;
+        // 반대편 스택에 쌓을 값은 "보고 있는 주"가 아니라 "스냅샷이 속한 주"의
+        // 현재 상태여야 한다. 안 그러면 다른 주로 옮긴 뒤의 다시 실행이 헛돈다.
+        const curr =
+          snap.week === viewing
+            ? snapRef.current.events
+            : await api.getWeek(snap.week);
+        const here: Snapshot = { week: snap.week, events: curr };
+        if (dir === "undo") {
+          setUndoStack((st) => st.slice(0, -1));
+          setRedoStack((st) => [...st, here]);
+        } else {
+          setRedoStack((st) => st.slice(0, -1));
+          setUndoStack((st) => [...st, here]);
+        }
+        await applySnapshot(snap, curr);
+        setEditing(null);
+        setAnchor(null);
+        if (snap.week !== viewing) {
+          // 다른 주에서 한 일이면 그 주로 이동한다(이동이 reload를 부른다).
+          setWeekStart(fromISO(snap.week));
+        } else {
+          await reload();
+        }
+        focusBoard();
+      } finally {
+        undoBusyRef.current = false;
+      }
+    },
+    [applySnapshot, undoStack, redoStack, reload]
+  );
+
 
   // 드래그 선택: 누른 칸이 시작점(anchor), 끌고 간 칸이 헤드. 같은 열 안에서만.
   const beginDrag = (col: number, block: number) => {
@@ -232,6 +460,7 @@ export default function App() {
   const acceptGhost = useCallback(async () => {
     if (!current) return;
     const span = Math.max(1, current.span);
+    pushUndo();
     await api.saveEvent({
       date: toISO(days[selected.col]),
       start_block: selected.block,
@@ -244,7 +473,7 @@ export default function App() {
     const next = Math.min(rangeEnd, selected.block + span);
     setSelected((s) => ({ ...s, block: next }));
     focusBoard();
-  }, [current, days, selected, reload, rangeEnd]);
+  }, [current, days, selected, reload, rangeEnd, pushUndo]);
 
   // 범위 내 칸이 모두 비어있나?
   const rangeAllEmpty = (col: number, start: number, end: number) => {
@@ -266,6 +495,7 @@ export default function App() {
     setAnchor(null);
     setSelected({ col, block });
     if (eventId) {
+      pushUndo();
       await api.deleteEvent(eventId);
       await reload();
     }
@@ -281,6 +511,7 @@ export default function App() {
         value: owner.event.label,
         eventId: owner.event.id,
         span: owner.event.span,
+        important: owner.event.important,
       });
     } else {
       setEditing({ col, block, value: initial, span: 1 });
@@ -293,6 +524,7 @@ export default function App() {
     if (!label) {
       // 내용을 비우면(공백) 해당 일정을 삭제한다.
       if (editing.eventId) {
+        pushUndo();
         await api.deleteEvent(editing.eventId);
         setEditing(null);
         await reload();
@@ -302,6 +534,12 @@ export default function App() {
       focusBoard();
       return;
     }
+    const prev = editing.eventId
+      ? events.find((e) => e.id === editing.eventId)
+      : undefined;
+    const unchanged =
+      prev && prev.label === label && prev.important === (editing.important ?? false);
+    if (!unchanged) pushUndo();
     await api.saveEvent({
       id: editing.eventId,
       date: toISO(days[editing.col]),
@@ -309,16 +547,58 @@ export default function App() {
       span: editing.span,
       label,
       source: "manual",
+      important: editing.important ?? false,
     });
     setEditing(null);
     await reload();
     focusBoard();
   };
 
-  const deleteAt = async (col: number, block: number) => {
-    const owner = cellAt(col, block);
-    if (!owner) return;
-    await api.deleteEvent(owner.event.id);
+  // 컨텍스트 메뉴에서 이벤트의 중요 표시를 토글한다(기존 필드 유지 + important 뒤집기).
+  const toggleImportant = async (e: EventDto) => {
+    setMenu(null);
+    pushUndo();
+    await api.saveEvent({
+      id: e.id,
+      date: e.date,
+      start_block: e.start_block,
+      span: e.span,
+      label: e.label,
+      source: e.source,
+      important: !e.important,
+    });
+    await reload();
+    focusBoard();
+  };
+
+  // 날짜 메모 저장(포커스 잃을 때). reload 없이 로컬 상태만 갱신해 입력 흐름을 안 끊는다.
+  const saveNoteText = async (iso: string, text: string) => {
+    await api.saveDayNote({ date: iso, text });
+    setNotes((n) => {
+      const m = { ...n };
+      if (text.trim()) m[iso] = text;
+      else delete m[iso];
+      return m;
+    });
+  };
+
+  const toggleNotes = () => {
+    setShowNotes((v) => {
+      localStorage.setItem("showNotes", String(!v));
+      return !v;
+    });
+  };
+
+  // 선택 범위에 걸친 일정을 모두 지운다(엑셀에서 범위를 잡고 Delete 하는 것과 동일).
+  const deleteRange = async (col: number, start: number, end: number) => {
+    const ids = new Set<string>();
+    for (let b = start; b <= end; b++) {
+      const o = cellAt(col, b);
+      if (o) ids.add(o.event.id);
+    }
+    if (!ids.size) return;
+    pushUndo();
+    for (const id of ids) await api.deleteEvent(id);
     await reload();
     focusBoard();
   };
@@ -333,6 +613,7 @@ export default function App() {
       return;
     }
     if (!confirm(`${dayName}요일에 평소 템플릿(${keys.length}칸)을 채울까요?`)) return;
+    pushUndo();
     for (const k of keys) {
       const block = Number(k);
       if (cellAt(weekday, block)) continue; // 이미 찬 칸은 건너뜀
@@ -349,10 +630,268 @@ export default function App() {
     focusBoard();
   };
 
+  // ── 블록 이동 드래그 ────────────────────────────────────────
+  const updateDrag = (d: DragMove | null) => {
+    dragMoveRef.current = d;
+    setDrag(d);
+  };
+
+  // 이벤트 블록에서 마우스 down — 아직 이동은 시작하지 않고 대기만 한다.
+  const beginEventDrag = (
+    _col: number,
+    ev: EventDto,
+    grab: number,
+    e: React.MouseEvent
+  ) => {
+    if (e.button !== 0) return; // 좌클릭만 (우클릭은 컨텍스트 메뉴)
+    pendingDragRef.current = { ev, grab, x: e.clientX, y: e.clientY };
+  };
+
+  // 놓은 자리에 반영. 대상에 걸친 다른 일정은 덮어쓴다(엑셀 셀 끌어놓기와 동일).
+  const commitDrag = useCallback(
+    async (d: DragMove) => {
+      if (!d.copy && d.col === d.srcCol && d.block === d.srcBlock) {
+        focusBoard();
+        return;
+      }
+      pushUndo();
+      const victims = new Set<string>();
+      for (let b = d.block; b <= d.block + d.span - 1; b++) {
+        const o = cellAt(d.col, b);
+        if (o && o.event.id !== d.id) victims.add(o.event.id);
+      }
+      for (const id of victims) await api.deleteEvent(id);
+      await api.saveEvent({
+        id: d.copy ? undefined : d.id,
+        date: toISO(days[d.col]),
+        start_block: d.block,
+        span: d.span,
+        label: d.label,
+        source: "manual",
+        important: d.important,
+      });
+      await reload();
+      setAnchor(null);
+      setSelected({ col: d.col, block: d.block });
+      focusBoard();
+    },
+    [cellAt, days, reload, pushUndo]
+  );
+
+  // window 리스너는 한 번만 붙이므로 최신 커밋 함수를 ref로 건네준다.
+  const commitDragRef = useRef(commitDrag);
+  useEffect(() => {
+    commitDragRef.current = commitDrag;
+  }, [commitDrag]);
+
+  useEffect(() => {
+    const move = (e: MouseEvent) => {
+      const p = pendingDragRef.current;
+      if (p && !dragMoveRef.current) {
+        // 4px 넘게 움직여야 이동으로 친다(클릭/우클릭과 구분).
+        if (Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) < 4) return;
+        updateDrag({
+          id: p.ev.id,
+          span: p.ev.span,
+          label: p.ev.label,
+          important: p.ev.important,
+          srcCol: p.ev.weekday,
+          srcBlock: p.ev.start_block,
+          grab: p.grab,
+          col: p.ev.weekday,
+          block: p.ev.start_block,
+          copy: e.ctrlKey || e.metaKey || e.altKey,
+        });
+      }
+      const d = dragMoveRef.current;
+      if (!d) return;
+      const copy = e.ctrlKey || e.metaKey || e.altKey;
+      const hit = cellFromPoint(e.clientX, e.clientY);
+      if (!hit) {
+        if (copy !== d.copy) updateDrag({ ...d, copy });
+        return;
+      }
+      // 잡은 지점이 커서 아래 오도록 보정하고, 보이는 시간 범위 안으로 자른다
+      // (접혀 있는 새벽 칸으로 떨어져 사라지는 일이 없게).
+      const maxStart = Math.max(rangeStart, rangeEnd - d.span + 1);
+      const block = Math.min(maxStart, Math.max(rangeStart, hit.block - d.grab));
+      if (block !== d.block || hit.col !== d.col || copy !== d.copy) {
+        updateDrag({ ...d, col: hit.col, block, copy });
+      }
+    };
+    const up = () => {
+      pendingDragRef.current = null;
+      const d = dragMoveRef.current;
+      if (!d) return;
+      updateDrag(null);
+      void commitDragRef.current(d);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+  }, [rangeStart, rangeEnd]);
+
+  // ── 엑셀식 복사 / 잘라내기 / 붙여넣기 ────────────────────────
+  // 선택 범위 전체(빈 칸 포함)를 담고, 같은 내용을 시스템 클립보드에도 쓴다.
+  const copySelection = async (cut: boolean) => {
+    const col = selected.col;
+    const cells: ClipCell[] = [];
+    const ids: string[] = [];
+    const lines: string[] = new Array(selLen).fill("");
+    for (let b = selStart; b <= selEnd; b++) {
+      const o = cellAt(col, b);
+      if (!o) continue;
+      const ev = o.event;
+      const s = Math.max(ev.start_block, selStart);
+      if (b !== s) continue; // 이벤트당 한 번만(범위 밖으로 걸친 건 잘라서)
+      const e = Math.min(ev.start_block + ev.span - 1, selEnd);
+      cells.push({
+        offset: s - selStart,
+        span: e - s + 1,
+        label: ev.label,
+        important: ev.important,
+      });
+      ids.push(ev.id);
+      lines[s - selStart] = ev.label;
+    }
+    const text = lines.join("\n");
+    let synced = true;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      synced = false; // 권한이 없으면 내부 클립보드만 쓴다
+    }
+    setClip({
+      cells,
+      len: selLen,
+      cut,
+      col,
+      start: selStart,
+      week: toISO(weekStart),
+      text,
+      synced,
+      ids,
+    });
+  };
+
+  const pasteHere = async () => {
+    let data = clip;
+    // 시스템 클립보드가 우리가 복사한 것과 다르면 외부에서 복사한 것으로 본다.
+    if (!data || data.synced) {
+      let text: string | null = null;
+      try {
+        text = await navigator.clipboard.readText();
+      } catch {
+        /* 못 읽으면 내부 클립보드로 진행 */
+      }
+      if (text !== null && (!data || text !== data.text)) {
+        const parsed = parseClipText(text);
+        data = parsed
+          ? {
+              ...parsed,
+              cut: false,
+              col: -1,
+              start: -1,
+              week: "",
+              text,
+              synced: true,
+              ids: [],
+            }
+          : null;
+      }
+    }
+    if (!data) return;
+
+    const col = selected.col;
+    const start = selStart;
+    // 엑셀처럼 — 범위를 직접 잡아둔 상태에서 그 길이가 클립보드의 배수면
+    // 그만큼 반복해 채운다. 단일 칸 선택이면 한 번만 붙인다.
+    const reps =
+      anchor !== null && selLen > data.len && selLen % data.len === 0
+        ? selLen / data.len
+        : 1;
+    const total = Math.min(data.len * reps, rangeEnd + 1 - start);
+    if (total < 1) return;
+
+    const items: { block: number; span: number; label: string; important: boolean }[] =
+      [];
+    for (let r = 0; r < reps; r++) {
+      for (const c of data.cells) {
+        const block = start + r * data.len + c.offset;
+        const span = Math.min(c.span, rangeEnd + 1 - block);
+        if (block > rangeEnd || span < 1) continue;
+        items.push({ block, span, label: c.label, important: c.important });
+      }
+    }
+
+    pushUndo();
+    // 1) 잘라내기면 원본부터 비운다.
+    const removed = new Set<string>();
+    if (data.cut) {
+      for (const id of data.ids) {
+        removed.add(id);
+        await api.deleteEvent(id);
+      }
+    }
+    // 2) 붙여넣을 자리에 걸친 기존 일정 제거(붙여넣기 = 덮어쓰기).
+    for (let b = start; b <= start + total - 1; b++) {
+      const o = cellAt(col, b);
+      if (o && !removed.has(o.event.id)) {
+        removed.add(o.event.id);
+        await api.deleteEvent(o.event.id);
+      }
+    }
+    // 3) 새로 기록.
+    for (const it of items) {
+      await api.saveEvent({
+        date: toISO(days[col]),
+        start_block: it.block,
+        span: it.span,
+        label: it.label,
+        source: "manual",
+        important: it.important,
+      });
+    }
+    if (data.cut) setClip(null); // 잘라내기 클립보드는 1회용(엑셀과 동일)
+    await reload();
+    setAnchor(null);
+    setSelected({ col, block: start });
+    focusBoard();
+  };
+
   // ── 보드 키보드 핸들러 ───────────────────────────────────────
   const onBoardKey = (e: React.KeyboardEvent) => {
     if (editing) return; // 입력 중엔 에디터가 처리
     const k = e.key;
+
+    // 되돌리기 / 다시 실행 + 엑셀식 복사/잘라내기/붙여넣기.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const c = k.toLowerCase();
+      if (c === "z") {
+        e.preventDefault();
+        stepHistory(e.shiftKey ? "redo" : "undo");
+        return;
+      }
+      if (c === "y") {
+        // 윈도우 관례 — Ctrl+Y 도 다시 실행.
+        e.preventDefault();
+        stepHistory("redo");
+        return;
+      }
+      if (c === "c" || c === "x") {
+        e.preventDefault();
+        copySelection(c === "x");
+        return;
+      }
+      if (c === "v") {
+        e.preventDefault();
+        pasteHere();
+        return;
+      }
+    }
 
     if (k === "ArrowUp") {
       e.preventDefault();
@@ -384,6 +923,7 @@ export default function App() {
     } else if (k === "Escape") {
       e.preventDefault();
       if (ghostActive) setDismissed(true);
+      else if (clip) setClip(null); // 복사 마퀴 해제
       else if (anchor !== null) setAnchor(null); // 다중 선택 해제
     } else if (k === "Enter") {
       e.preventDefault();
@@ -394,7 +934,7 @@ export default function App() {
       }
     } else if (k === "Backspace" || k === "Delete") {
       e.preventDefault();
-      deleteAt(selected.col, selected.block);
+      deleteRange(selected.col, selStart, selEnd);
       setAnchor(null);
     } else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
@@ -434,6 +974,7 @@ export default function App() {
 
   const deleteFromMenu = async () => {
     if (!menu) return;
+    pushUndo();
     await api.deleteEvent(menu.event.id);
     setMenu(null);
     await reload();
@@ -441,13 +982,53 @@ export default function App() {
   };
 
   // ── 렌더 ─────────────────────────────────────────────────
-  const weekLabel = `${toISO(days[0])} ~ ${toISO(days[6])}`;
+  const dragPreview: DragPreview | undefined = drag
+    ? {
+        col: drag.col,
+        block: drag.block,
+        span: drag.span,
+        label: drag.label,
+        copy: drag.copy,
+        id: drag.id,
+      }
+    : undefined;
+
+  // 복사 마퀴는 복사한 그 주에서만 보여준다.
+  const marquee: Marquee | undefined =
+    clip && clip.col >= 0 && clip.week === toISO(weekStart)
+      ? {
+          col: clip.col,
+          start: clip.start,
+          end: clip.start + clip.len - 1,
+          cut: clip.cut,
+        }
+      : undefined;
+
+  const fmtMD = (d: Date) => `${d.getMonth() + 1}월 ${d.getDate()}일`;
+  const weekLabel =
+    days[0].getMonth() === days[6].getMonth()
+      ? `${fmtMD(days[0])} – ${days[6].getDate()}일`
+      : `${fmtMD(days[0])} – ${fmtMD(days[6])}`;
 
   const columns: ColumnHead[] = days.map((d, col) => ({
     label: WEEKDAY_LABELS[col],
     sub: d.getDate(),
     isToday: toISO(d) === todayISO,
   }));
+
+  // 헤더 아래 메모 행 — 토글이 켜져 있으면 요일마다 3줄 메모 셀.
+  const noteCells = showNotes
+    ? days.map((d) => {
+        const iso = toISO(d);
+        return (
+          <DayNoteCell
+            key={iso}
+            initial={notes[iso] ?? ""}
+            onSave={(t) => saveNoteText(iso, t)}
+          />
+        );
+      })
+    : undefined;
 
   return (
     <div className="app">
@@ -467,25 +1048,68 @@ export default function App() {
         />
         <WeekNav
           label={weekLabel}
+          prevLabel={<ChevronLeft />}
+          todayLabel="오늘"
+          nextLabel={<ChevronRight />}
           onPrev={() => setWeekStart((w) => addDays(w, -7))}
           onToday={() => setWeekStart(mondayOf(new Date()))}
           onNext={() => setWeekStart((w) => addDays(w, 7))}
         />
         <div className="actions">
-          <Button onClick={() => setSettingsOpen(true)} title="설정">
-            ⚙ 설정
+          <Button
+            icon
+            className="tip"
+            data-tip="위젯"
+            onClick={toggleWidgetWindow}
+            aria-label="위젯 열기/닫기"
+          >
+            <WidgetIcon />
           </Button>
           <Button
-            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-            title="테마 전환"
+            icon
+            className={"tip" + (showNotes ? " is-on" : "")}
+            data-tip={showNotes ? "메모 숨기기" : "메모 보이기"}
+            onClick={toggleNotes}
+            aria-label="메모 표시"
+            aria-pressed={showNotes}
           >
-            {theme === "dark" ? "☀️ 라이트" : "🌙 다크"}
+            <MemoIcon />
           </Button>
-          <Button onClick={() => setShowDawn((v) => !v)}>
-            {showDawn ? "새벽 접기" : "새벽 펼치기"}
+          <Button
+            icon
+            className="tip"
+            data-tip={showDawn ? "새벽 접기" : "새벽 펼치기"}
+            onClick={() => setShowDawn((v) => !v)}
+            aria-label="새벽 시간"
+            aria-pressed={showDawn}
+          >
+            <SunriseIcon />
           </Button>
+          <Button
+            icon
+            className="tip"
+            data-tip={theme === "dark" ? "라이트 모드" : "다크 모드"}
+            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            aria-label="테마 전환"
+          >
+            {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+          </Button>
+          <Button
+            icon
+            className="tip"
+            data-tip="설정"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="설정"
+          >
+            <GearIcon />
+          </Button>
+
+          <span className="topbar__divider" aria-hidden="true" />
+
           <Button variant="accent" onClick={applyDayTemplate}>
-            하루 템플릿 적용
+            <span className="btn-icon-text">
+              <SparklesIcon /> 하루 템플릿
+            </span>
           </Button>
         </div>
       </header>
@@ -494,6 +1118,7 @@ export default function App() {
         boardRef={boardRef}
         onKeyDown={onBoardKey}
         columns={columns}
+        noteCells={noteCells}
         visibleBlocks={visibleBlocks}
         rangeStart={rangeStart}
         formatTime={blockToTime}
@@ -509,7 +1134,14 @@ export default function App() {
         onCellMouseDown={beginDrag}
         onCellMouseEnter={dragTo}
         onOpen={(col, block) => openEditor(col, block, "")}
-        onEventContext={(event, x, y) => setMenu({ event, x, y })}
+        onEventContext={(event, x, y) => {
+          // macOS의 Ctrl+클릭처럼 컨텍스트 메뉴가 열리면 대기 중인 이동은 취소.
+          pendingDragRef.current = null;
+          setMenu({ event, x, y });
+        }}
+        onEventMouseDown={beginEventDrag}
+        dragPreview={dragPreview}
+        marquee={marquee}
         ghost={ghost}
         editing={editing}
         onEditChange={(v) => setEditing((ed) => (ed ? { ...ed, value: v } : ed))}
@@ -525,7 +1157,11 @@ export default function App() {
         <Kbd>↑↓</Kbd> 시간 이동 <Kbd>←→</Kbd> 요일 이동 / 고스트시 후보 전환{" "}
         <Kbd>드래그 / Shift+↑↓</Kbd> 범위 선택 → <Kbd>입력</Kbd> 병합 작성{" "}
         <Kbd>Tab</Kbd> 수락(span 채움) <Kbd>Enter</Kbd> 편집 <Kbd>Del</Kbd> 삭제{" "}
-        <Kbd>병합칸 비우고 ⌫</Kbd> 분할 <Kbd>Esc</Kbd> 고스트/선택 해제
+        <Kbd>병합칸 비우고 ⌫</Kbd> 분할{" "}
+        <Kbd>블록 끌기</Kbd> 이동 <Kbd>Ctrl+끌기</Kbd> 복사{" "}
+        <Kbd>Ctrl+C/X/V</Kbd> 복사·잘라내기·붙여넣기{" "}
+        <Kbd>Ctrl+Z</Kbd> 되돌리기 <Kbd>Ctrl+Shift+Z</Kbd> 다시 실행{" "}
+        <Kbd>Esc</Kbd> 고스트/선택 해제
       </HelpBar>
 
       {settingsOpen && (
@@ -543,9 +1179,50 @@ export default function App() {
           x={menu.x}
           y={menu.y}
           title={menu.event.label}
-          items={[{ label: "🗑 삭제", tone: "danger", onClick: deleteFromMenu }]}
+          items={[
+            {
+              label: menu.event.important ? "☆ 중요 해제" : "⭐ 중요 표시",
+              onClick: () => toggleImportant(menu.event),
+            },
+            { label: "🗑 삭제", tone: "danger", onClick: deleteFromMenu },
+          ]}
         />
       )}
+
     </div>
+  );
+}
+
+// ── 요일 메모 셀(헤더 아래, 3줄 인라인 에디터) ────────────────
+function DayNoteCell({
+  initial,
+  onSave,
+}: {
+  initial: string;
+  onSave: (text: string) => void;
+}) {
+  const [text, setText] = useState(initial);
+  // 비동기 로드/주 이동으로 initial이 바뀌면 반영(입력 중엔 initial이 안 바뀌므로 안전).
+  useEffect(() => {
+    setText(initial);
+  }, [initial]);
+  return (
+    <textarea
+      className="daynote-cell"
+      rows={3}
+      value={text}
+      placeholder="중요 사항…"
+      onChange={(e) => setText(e.currentTarget.value)}
+      onBlur={() => {
+        if (text !== initial) onSave(text);
+      }}
+      onKeyDown={(e) => {
+        // 보드 단축키로 전파되지 않게(입력 그대로 유지)
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.currentTarget.blur();
+        }
+      }}
+    />
   );
 }

@@ -38,4 +38,6 @@ export type {
   Selection,
   EditingCell,
   GhostState,
+  DragPreview,
+  Marquee,
 } from "./ScheduleBoard/types";

@@ -12,6 +12,7 @@ export interface EventDto {
   color: string | null;
   source: string;
   updated_at: number;
+  important: boolean;
 }
 
 export interface SaveEventInput {
@@ -22,6 +23,12 @@ export interface SaveEventInput {
   label: string;
   tags?: string[];
   source?: string;
+  important?: boolean;
+}
+
+export interface DayNoteDto {
+  date: string; // YYYY-MM-DD
+  text: string;
 }
 
 export interface Candidate {

@@ -1,4 +1,4 @@
-import { Button } from "../Button/Button";
+import type { ReactNode } from "react";
 import "./WeekNav.css";
 
 export interface WeekNavProps {
@@ -7,27 +7,52 @@ export interface WeekNavProps {
   onPrev: () => void;
   onToday: () => void;
   onNext: () => void;
-  /** Labels for the three controls (defaults are Korean). */
-  prevLabel?: string;
-  todayLabel?: string;
-  nextLabel?: string;
+  /** Content for the three controls (e.g. chevron icons + "오늘"). */
+  prevLabel?: ReactNode;
+  todayLabel?: ReactNode;
+  nextLabel?: ReactNode;
 }
 
-/** Previous / today / next stepper with the active range label. Built from `Button`. */
+/** Previous / today / next stepper as a compact segmented control, with the
+   active range label alongside. */
 export function WeekNav({
   label,
   onPrev,
   onToday,
   onNext,
-  prevLabel = "‹ 이전",
+  prevLabel = "‹",
   todayLabel = "오늘",
-  nextLabel = "다음 ›",
+  nextLabel = "›",
 }: WeekNavProps) {
   return (
     <div className="ds-weeknav">
-      <Button onClick={onPrev}>{prevLabel}</Button>
-      <Button onClick={onToday}>{todayLabel}</Button>
-      <Button onClick={onNext}>{nextLabel}</Button>
+      <div className="ds-weeknav__seg">
+        <button
+          type="button"
+          className="ds-weeknav__btn"
+          onClick={onPrev}
+          aria-label="이전"
+          title="이전"
+        >
+          {prevLabel}
+        </button>
+        <button
+          type="button"
+          className="ds-weeknav__btn ds-weeknav__btn--today"
+          onClick={onToday}
+        >
+          {todayLabel}
+        </button>
+        <button
+          type="button"
+          className="ds-weeknav__btn"
+          onClick={onNext}
+          aria-label="다음"
+          title="다음"
+        >
+          {nextLabel}
+        </button>
+      </div>
       <span className="ds-weeknav__label">{label}</span>
     </div>
   );

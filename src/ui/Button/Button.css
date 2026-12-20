@@ -14,6 +14,20 @@
   border-color: var(--ds-accent);
 }
 
+/* Square icon-only button. */
+.ds-btn--icon {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ds-muted);
+}
+.ds-btn--icon:hover {
+  color: var(--ds-text);
+}
+
 .ds-btn--accent {
   background: var(--ds-accent);
   border-color: var(--ds-accent);

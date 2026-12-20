@@ -2,7 +2,10 @@
 
 use crate::db::{rebuild_stats, resolve_activity};
 use crate::engine::suggest_cell;
-use crate::models::{ActivityDto, Candidate, EventDto, SaveEventInput, SuggestionResult};
+use crate::models::{
+    ActivityDto, Candidate, DayNoteDto, EventDto, SaveDayNoteInput, SaveEventInput,
+    SuggestionResult,
+};
 use chrono::{Datelike, Local, NaiveDate};
 use rusqlite::{params, Connection};
 use std::collections::HashMap;
@@ -41,11 +44,12 @@ fn row_to_event(row: &rusqlite::Row) -> rusqlite::Result<EventDto> {
         color: row.get("color")?,
         source: row.get("source")?,
         updated_at: row.get("updated_at")?,
+        important: row.get("important")?,
     })
 }
 
 const EVENT_SELECT: &str = "SELECT e.id, e.date, e.weekday, e.start_block, e.span, \
-    e.activity_id, e.label, e.tags, e.source, e.updated_at, a.color \
+    e.activity_id, e.label, e.tags, e.source, e.updated_at, e.important, a.color \
     FROM events e JOIN activities a ON a.id = e.activity_id";
 
 /// 주(월~일)의 모든 일정. `week_start`는 해당 주 월요일(YYYY-MM-DD).
@@ -92,14 +96,15 @@ pub fn save_event(state: State<AppState>, input: SaveEventInput) -> Result<Event
 
     conn.execute(
         "INSERT INTO events
-            (id, date, weekday, start_block, span, activity_id, label, tags, source, updated_at, deleted)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0)
+            (id, date, weekday, start_block, span, activity_id, label, tags, source, updated_at, important, deleted)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0)
          ON CONFLICT(id) DO UPDATE SET
             date=excluded.date, weekday=excluded.weekday, start_block=excluded.start_block,
             span=excluded.span, activity_id=excluded.activity_id, label=excluded.label,
-            tags=excluded.tags, source=excluded.source, updated_at=excluded.updated_at, deleted=0",
+            tags=excluded.tags, source=excluded.source, updated_at=excluded.updated_at,
+            important=excluded.important, deleted=0",
         params![id, input.date, weekday, input.start_block, input.span,
-                activity_id, input.label.trim(), tags_json, input.source, ts],
+                activity_id, input.label.trim(), tags_json, input.source, ts, input.important],
     )
     .map_err(map_err)?;
 
@@ -181,4 +186,59 @@ pub fn list_activities(state: State<AppState>) -> Result<Vec<ActivityDto>, Strin
         out.push(r.map_err(map_err)?);
     }
     Ok(out)
+}
+
+/// 주(월~일)의 날짜별 메모. 비어있는 메모는 제외한다.
+#[tauri::command]
+pub fn get_day_notes(
+    state: State<AppState>,
+    week_start: String,
+) -> Result<Vec<DayNoteDto>, String> {
+    let start = NaiveDate::parse_from_str(&week_start, "%Y-%m-%d").map_err(map_err)?;
+    let end = start + chrono::Duration::days(6);
+    let conn = state.db.lock().map_err(map_err)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT date, text FROM day_notes \
+             WHERE text <> '' AND date BETWEEN ?1 AND ?2 ORDER BY date",
+        )
+        .map_err(map_err)?;
+    let rows = stmt
+        .query_map(
+            params![
+                start.format("%Y-%m-%d").to_string(),
+                end.format("%Y-%m-%d").to_string()
+            ],
+            |row| {
+                Ok(DayNoteDto {
+                    date: row.get(0)?,
+                    text: row.get(1)?,
+                })
+            },
+        )
+        .map_err(map_err)?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r.map_err(map_err)?);
+    }
+    Ok(out)
+}
+
+/// 날짜 메모 저장(빈 텍스트면 삭제).
+#[tauri::command]
+pub fn save_day_note(state: State<AppState>, input: SaveDayNoteInput) -> Result<(), String> {
+    let conn = state.db.lock().map_err(map_err)?;
+    let text = input.text.trim();
+    if text.is_empty() {
+        conn.execute("DELETE FROM day_notes WHERE date = ?1", params![input.date])
+            .map_err(map_err)?;
+    } else {
+        conn.execute(
+            "INSERT INTO day_notes(date, text, updated_at) VALUES(?1, ?2, ?3)
+             ON CONFLICT(date) DO UPDATE SET text=excluded.text, updated_at=excluded.updated_at",
+            params![input.date, text, now_ms()],
+        )
+        .map_err(map_err)?;
+    }
+    Ok(())
 }

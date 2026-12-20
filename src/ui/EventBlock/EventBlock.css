@@ -1,8 +1,9 @@
 .ds-event {
   position: absolute;
-  left: 3px;
-  right: 3px;
-  border-radius: var(--ds-radius);
+  /* 셀을 빈틈없이 직사각형으로 채운다(라운딩/여백 없음). */
+  left: 0;
+  right: 0;
+  border-radius: 0;
   padding: 3px 6px;
   overflow: hidden;
   cursor: pointer;
@@ -27,10 +28,20 @@
     #ffffff
   );
   color: var(--ds-text);
-  box-shadow: inset 3px 0 0 var(--ds-event-color, var(--ds-event-default)),
-    inset 0 0 0 1px
-      color-mix(in srgb, var(--ds-event-color, var(--ds-event-default)) 26%, #ffffff);
+  /* 좌측 컬러 바 제거 — 미세한 테두리만 유지 */
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ds-event-color, var(--ds-event-default)) 26%, #ffffff);
 }
+/* 중요 표시 별 — 우상단 배지 */
+.ds-event__star {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  color: #f6b73c;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.45));
+  pointer-events: none;
+}
+
 .ds-event__label {
   width: 100%;
   text-align: var(--ds-event-text-align, center);

@@ -23,24 +23,63 @@ fn toggle_main_window(app: &tauri::AppHandle) {
     }
 }
 
+/// 프런트(앱 버튼)에서 호출하는 위젯 토글 커맨드.
+#[tauri::command]
+fn toggle_widget_window(app: tauri::AppHandle) {
+    toggle_widget(&app);
+}
+
+/// 위젯에서 호출 — 숨겨진 메인 창을 다시 띄운다.
+#[tauri::command]
+fn show_main_window(app: tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
 /// 떠 있는 미니 위젯 창(오늘 일정 글랜스)을 토글한다.
 fn toggle_widget(app: &tauri::AppHandle) {
+    // 이미 떠 있으면 닫는다(토글).
     if let Some(w) = app.get_webview_window("widget") {
         let _ = w.close();
-    } else {
-        let _ = WebviewWindowBuilder::new(
-            app,
-            "widget",
-            WebviewUrl::App("index.html?view=widget".into()),
-        )
-        .title("오늘 일정")
-        .inner_size(300.0, 420.0)
-        .min_inner_size(220.0, 200.0)
-        .decorations(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .transparent(true)
-        .build();
+        return;
+    }
+    let built = WebviewWindowBuilder::new(
+        app,
+        "widget",
+        WebviewUrl::App("index.html?view=widget".into()),
+    )
+    .title("오늘 일정")
+    .inner_size(300.0, 300.0)
+    .min_inner_size(220.0, 120.0)
+    .decorations(false)
+    // 일반 떠있는 창: 열면 앞에 보이고, 메인 앱을 클릭하면 뒤로 물러난다.
+    // 투명 + 네이티브 vibrancy(NSVisualEffectView)로 둥근 프로스티드 위젯을 만든다.
+    .skip_taskbar(true)
+    .transparent(true)
+    .build();
+
+    if let Ok(w) = built {
+        // 네이티브 프로스티드 블러 + 둥근 모서리(공개 API, 빌드 후에도 안정적).
+        #[cfg(target_os = "macos")]
+        {
+            use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
+            let _ = apply_vibrancy(
+                &w,
+                NSVisualEffectMaterial::HudWindow,
+                None,
+                Some(18.0), // corner radius
+            );
+        }
+        // 화면 우상단에 배치하고 표면에 띄운다.
+        if let Ok(Some(mon)) = app.primary_monitor() {
+            let mw = mon.size().width as f64 / mon.scale_factor();
+            let _ = w.set_position(tauri::LogicalPosition::new(mw - 320.0, 44.0));
+        }
+        let _ = w.show();
+        let _ = w.set_focus();
     }
 }
 
@@ -106,12 +145,13 @@ pub fn run() {
 
             Ok(())
         })
-        // 메인 창 닫기(X) = 앱 종료. 위젯 등 보조 창은 그냥 닫힌다(앱 유지).
-        // 트레이에 남겨두려면 트레이 메뉴의 "숨기기"를 사용한다.
+        // 메인 창 닫기(X) = 창만 숨김(앱·위젯은 계속 유지).
+        // 완전 종료는 트레이 메뉴의 "종료" 또는 Cmd+Q. 위젯 등 보조 창은 그냥 닫힌다.
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { .. } = event {
+            if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
-                    window.app_handle().exit(0);
+                    let _ = window.hide();
+                    api.prevent_close();
                 }
             }
         })
@@ -122,6 +162,10 @@ pub fn run() {
             commands::get_suggestion,
             commands::get_day_suggestions,
             commands::list_activities,
+            commands::get_day_notes,
+            commands::save_day_note,
+            toggle_widget_window,
+            show_main_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

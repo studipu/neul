@@ -66,8 +66,22 @@ pub(crate) fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
             count       INTEGER NOT NULL,
             PRIMARY KEY (weekday, block, activity_id, span)
         );
+
+        -- 날짜별 메모 (date 기준, 이벤트와 독립)
+        CREATE TABLE IF NOT EXISTS day_notes (
+            date       TEXT PRIMARY KEY,   -- YYYY-MM-DD
+            text       TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL DEFAULT 0
+        );
         "#,
     )?;
+
+    // events.important 컬럼 멱등 추가. 마이그레이션 러너가 없어 ALTER를 직접 실행한다.
+    // 신규 DB엔 컬럼이 없어 추가되고, 이미 있는 기존 DB에선 duplicate-column 에러를 무시한다.
+    let _ = conn.execute(
+        "ALTER TABLE events ADD COLUMN important INTEGER NOT NULL DEFAULT 0",
+        [],
+    );
 
     conn.execute(
         "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?1)",

@@ -6,6 +6,7 @@ export interface ScheduleEntry {
   start_block: number;
   span: number;
   color?: string | null;
+  important?: boolean;
 }
 
 /** Result of looking up what occupies a (col, block) cell. */
@@ -45,4 +46,27 @@ export interface GhostState {
   confidence: number;
   candCount: number;
   candIdx: number;
+}
+
+/** Drop preview shown while an event block is dragged onto another cell. */
+export interface DragPreview {
+  /** Target column. */
+  col: number;
+  /** Target start block. */
+  block: number;
+  span: number;
+  label: string;
+  /** Ctrl/Cmd/Alt held — the drop copies instead of moving. */
+  copy: boolean;
+  /** Id of the dragged event, so its origin can be rendered dimmed. */
+  id: string;
+}
+
+/** Excel-style marching-ants marquee over a copied (or cut) range. */
+export interface Marquee {
+  col: number;
+  start: number;
+  end: number;
+  /** Cut ranges are drawn differently from copied ones. */
+  cut: boolean;
 }
