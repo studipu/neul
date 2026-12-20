@@ -1,0 +1,31 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "메인 창: 앱의 모든 커맨드. 창 생성은 Rust 쪽에서만 한다.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-get-week",
+    "allow-save-event",
+    "allow-delete-event",
+    "allow-get-suggestion",
+    "allow-get-day-suggestions",
+    "allow-list-activities",
+    "allow-get-day-notes",
+    "allow-save-day-note",
+    "allow-llm-get-settings",
+    "allow-llm-save-settings",
+    "allow-llm-status",
+    "allow-llm-parse",
+    "allow-llm-commit",
+    "allow-startup-status",
+    "allow-list-backups",
+    "allow-restore-backup",
+    "allow-open-folder",
+    "allow-restart-app",
+    "allow-toggle-widget-window",
+    "allow-client-log"
+  ]
+}

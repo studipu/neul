@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "widget",
+  "description": "미니 위젯: 오늘 일정 읽기, 메인 창 띄우기, 자기 창 끌기·크기·닫기만.",
+  "windows": [
+    "widget"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-size",
+    "core:window:allow-close",
+    "allow-get-week",
+    "allow-startup-status",
+    "allow-show-main-window",
+    "allow-client-log"
+  ]
+}

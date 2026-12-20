@@ -33,6 +33,19 @@ fn toggle_widget_window(app: tauri::AppHandle) {
     toggle_widget(&app);
 }
 
+/// 웹뷰의 오류·CSP 차단을 앱 로그 파일로 남긴다(문의 대응용).
+/// 프론트는 일정 내용이 아닌 오류 위치·종류만 보낸다. 길이는 잘라서 남긴다.
+#[tauri::command]
+fn client_log(window: tauri::WebviewWindow, level: String, message: String) {
+    let msg: String = message.chars().take(500).collect();
+    let who = window.label().to_string();
+    match level.as_str() {
+        "error" => log::error!(target: "webview", "[{who}] {msg}"),
+        "warn" => log::warn!(target: "webview", "[{who}] {msg}"),
+        _ => log::info!(target: "webview", "[{who}] {msg}"),
+    }
+}
+
 /// 위젯에서 호출 — 숨겨진 메인 창을 다시 띄운다.
 #[tauri::command]
 fn show_main_window(app: tauri::AppHandle) {
@@ -252,6 +265,7 @@ pub fn run() {
             recovery::restart_app,
             toggle_widget_window,
             show_main_window,
+            client_log,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

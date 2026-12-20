@@ -17,7 +17,8 @@
     "build": "tsc && vite build",
     "build:lib": "vite build --config vite.lib.config.ts && tsc -p tsconfig.lib.json",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "check:commands": "node scripts/check-commands.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",
