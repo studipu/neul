@@ -15,6 +15,9 @@ export interface DayColumnProps<E extends ScheduleEntry = ScheduleEntry> {
   visibleBlocks: number[];
   rangeStart: number;
   rowHeight: number;
+  /** Blocks per visible row (1 = one row per block). `visibleBlocks` steps by
+     this; events not aligned to it are still drawn at their exact position. */
+  unit?: number;
   /** Minutes per block (duration text). */
   blockMinutes: number;
   isHourStart: (block: number) => boolean;
@@ -59,6 +62,13 @@ export interface DayColumnProps<E extends ScheduleEntry = ScheduleEntry> {
   onEditSplit?: () => void;
 }
 
+function fmtMinutes(mins: number): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h && m) return `${h}시간 ${m}분`;
+  return h ? `${h}시간` : `${m}분`;
+}
+
 /** A single weekday column inside `ScheduleBoard`: background grid cells,
    confirmed `EventBlock`s, an optional `GhostSuggestion`, the selection ring,
    and the inline editor. */
@@ -71,6 +81,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
     visibleBlocks,
     rangeStart,
     rowHeight,
+    unit = 1,
     blockMinutes,
     isHourStart,
     cellAt,
@@ -103,13 +114,21 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
       : undefined);
 
   const height = visibleBlocks.length * rowHeight;
-  const top = (block: number) => (block - rangeStart) * rowHeight;
+  const top = (block: number) => ((block - rangeStart) / unit) * rowHeight;
+  const len = (span: number) => (span / unit) * rowHeight;
 
-  // Render each event once, from its starting cell.
-  const starts = visibleBlocks
-    .map((b) => cellAt(col, b))
-    .filter((c): c is CellOccupant<E> => !!c && c.isStart)
-    .map((c) => c.event);
+  // Render each event once, from its starting block — scanning every block in
+  // view, since with unit > 1 an event may start between row boundaries.
+  const viewEnd = visibleBlocks.length
+    ? visibleBlocks[visibleBlocks.length - 1] + unit
+    : rangeStart;
+  const starts: E[] = [];
+  for (let b = rangeStart; b < viewEnd; b++) {
+    const c: CellOccupant<E> | undefined = cellAt(col, b);
+    if (c && c.isStart) starts.push(c.event);
+  }
+  // The row the pointer is in (its first block), from a y offset in the column.
+  const rowAt = (y: number) => rangeStart + Math.floor(y / rowHeight) * unit;
 
   return (
     <div className={"ds-day-col" + (isToday ? " ds-day-col--today" : "")} style={{ height }}>
@@ -139,17 +158,17 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           label={ev.label}
           color={ev.color}
           important={ev.important}
-          style={{ top: top(ev.start_block), height: ev.span * rowHeight }}
-          title={`${ev.label} · ${ev.span * blockMinutes}분 (끌어서 이동, Ctrl+끌기로 복사, 위·아래 가장자리를 끌어 길이 조절)`}
+          style={{ top: top(ev.start_block), height: len(ev.span) }}
+          title={`${ev.label} · ${fmtMinutes(ev.span * blockMinutes)} (끌어서 이동, Ctrl+끌기로 복사, 위·아래 가장자리를 끌어 길이 조절)`}
           onMouseDown={(e) => {
             e.preventDefault();
             onSelect(ev.start_block);
             if (onEventMouseDown) {
+              // grab = (pointer's row start) − event start, in blocks. Moving by
+              // whole rows keeps an off-grid start's offset (09:15 → 10:15).
               const rect = e.currentTarget.getBoundingClientRect();
-              const grab = Math.min(
-                ev.span - 1,
-                Math.max(0, Math.floor((e.clientY - rect.top) / rowHeight))
-              );
+              const y = top(ev.start_block) + (e.clientY - rect.top);
+              const grab = Math.min(ev.span - 1, rowAt(y) - ev.start_block);
               onEventMouseDown(ev, grab, e);
             }
           }}
@@ -197,7 +216,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           candIdx={ghost.candIdx}
           style={{
             top: top(ghost.block) + 1,
-            height: Math.max(1, ghost.span) * rowHeight - 2,
+            height: len(Math.max(1, ghost.span)) - 2,
           }}
         />
       )}
@@ -208,7 +227,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           className={"ds-marquee" + (marquee.cut ? " ds-marquee--cut" : "")}
           style={{
             top: top(marquee.start),
-            height: (marquee.end - marquee.start + 1) * rowHeight,
+            height: len(marquee.end - marquee.start + 1),
           }}
         />
       )}
@@ -219,7 +238,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           className={"ds-drop" + (dragPreview.copy ? " ds-drop--copy" : "")}
           style={{
             top: top(dragPreview.block),
-            height: dragPreview.span * rowHeight,
+            height: len(dragPreview.span),
           }}
         >
           <span className="ds-drop__label">
@@ -235,7 +254,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           className="ds-selection"
           style={{
             top: top(range.start),
-            height: (range.end - range.start + 1) * rowHeight,
+            height: len(range.end - range.start + 1),
           }}
         />
       )}
@@ -246,7 +265,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           className="ds-cell-editor"
           autoFocus
           value={editing.value}
-          style={{ top: top(editing.block) + 1, height: editing.span * rowHeight - 2 }}
+          style={{ top: top(editing.block) + 1, height: Math.max(12, len(editing.span) - 2) }}
           onChange={(e) => onEditChange(e.currentTarget.value)}
           onKeyDown={(e) => {
             e.stopPropagation();
@@ -259,7 +278,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
             } else if (
               e.key === "Backspace" &&
               editing.value === "" &&
-              editing.span > 1 &&
+              editing.span > unit &&
               onEditSplit
             ) {
               // 병합된 빈 칸에서 Backspace → 낱개 셀로 분할.

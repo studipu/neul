@@ -35,8 +35,10 @@ export interface ScheduleBoardProps<E extends ScheduleEntry = ScheduleEntry> {
   visibleBlocks: number[];
   /** First block index in `visibleBlocks`; used as the vertical origin. */
   rangeStart: number;
-  /** Pixel height of one block row. Defaults to the --ds-row-h token (18). */
+  /** Pixel height of one row. Defaults to the --ds-row-h token (18). */
   rowHeight?: number;
+  /** Blocks per row (default 1). `visibleBlocks` steps by this. */
+  unit?: number;
   /** Minutes per block, used for duration text (e.g. tooltips). Defaults to 15. */
   blockMinutes?: number;
   /** block -> "HH:MM" for the time gutter. */
@@ -101,6 +103,7 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
   visibleBlocks,
   rangeStart,
   rowHeight = DEFAULT_ROW_H,
+  unit = 1,
   blockMinutes = DEFAULT_BLOCK_MINUTES,
   formatTime,
   isHourStart,
@@ -183,7 +186,7 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
               <div
                 key={b}
                 className="ds-time-label"
-                style={{ top: (b - rangeStart) * rowHeight }}
+                style={{ top: ((b - rangeStart) / unit) * rowHeight }}
               >
                 {formatTime(b)}
               </div>
@@ -197,7 +200,7 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
             selection && selection.col === col
               ? { start: selection.start, end: selection.end }
               : selected.col === col
-              ? { start: selected.block, end: selected.block }
+              ? { start: selected.block, end: selected.block + unit - 1 }
               : undefined;
           return (
             <DayColumn<E>
@@ -207,6 +210,7 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
               visibleBlocks={visibleBlocks}
               rangeStart={rangeStart}
               rowHeight={rowHeight}
+              unit={unit}
               blockMinutes={blockMinutes}
               isHourStart={isHourStart}
               cellAt={cellAt}

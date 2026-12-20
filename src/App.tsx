@@ -27,6 +27,15 @@ import {
 } from "./ui";
 import type { ColumnHead, DragPreview, GhostState, Marquee } from "./ui";
 import { resizeBounds, resizeTo } from "./lib/resize";
+import {
+  ceilToRow,
+  loadUnitMinutes,
+  ROW_UNITS,
+  rowStarts,
+  saveUnitMinutes,
+  snapToRow,
+  unitOf,
+} from "./lib/grid";
 import type { ResizeBounds, ResizeEdge } from "./lib/resize";
 import { Settings } from "./Settings";
 import { NlInput } from "./NlInput";
@@ -57,10 +66,8 @@ async function toggleWidgetWindow() {
 }
 
 const FULL_RANGE: [number, number] = [0, BLOCKS_PER_DAY - 1];
-// 07:00 ~ 23:30 (마지막 칸은 23:15~23:30)
+// 07:00 ~ 23:30 (블록 기준, 끝 포함). 1시간 보기에서는 마지막 줄이 24:00까지.
 const DAY_RANGE: [number, number] = [timeToBlock(7), timeToBlock(23, 30) - 1];
-/** 15분 한 칸의 높이(px). 한 시간 = 4칸. */
-const ROW_HEIGHT = 18;
 
 interface Selected {
   col: number; // 0=월 .. 6=일
@@ -100,6 +107,8 @@ interface ResizeDrag {
   /** 지금 미리보기 중인 결과 */
   start: number;
   span: number;
+  /** 시작할 때의 줄 단위(블록) — 가장자리가 이 경계에 맞춰진다. */
+  unit: number;
 }
 
 /** 클립보드에 담긴 칸 하나(복사한 범위의 시작 기준 오프셋). */
@@ -161,9 +170,12 @@ function cellFromPoint(x: number, y: number): { col: number; block: number } | n
 }
 
 /** 외부(엑셀·텍스트 편집기)에서 복사한 문자열을 칸 목록으로 읽는다.
-   한 줄 = 블록 하나(BLOCK_MINUTES), 라벨 아래의 빈 줄은 그 라벨의 병합 연장으로 본다
-   (엑셀에서 세로 병합 셀을 복사하면 나오는 모양과 같다). */
-function parseClipText(text: string): { cells: ClipCell[]; len: number } | null {
+   한 줄 = 화면 한 줄(`unit`블록), 라벨 아래의 빈 줄은 그 라벨의 병합 연장으로 본다
+   (엑셀에서 세로 병합 셀을 복사하면 나오는 모양과 같다). 결과는 블록 단위. */
+function parseClipText(
+  text: string,
+  unit: number
+): { cells: ClipCell[]; len: number } | null {
   if (!text.trim()) return null;
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
@@ -172,12 +184,12 @@ function parseClipText(text: string): { cells: ClipCell[]; len: number } | null 
     const label = line.split("\t")[0].trim(); // 여러 열이면 첫 열만 사용
     if (!label) {
       const last = cells[cells.length - 1];
-      if (last && last.offset + last.span === i) last.span += 1;
+      if (last && last.offset + last.span === i * unit) last.span += unit;
       return;
     }
-    cells.push({ offset: i, span: 1, label, important: false });
+    cells.push({ offset: i * unit, span: unit, label, important: false });
   });
-  return cells.length ? { cells, len: lines.length } : null;
+  return cells.length ? { cells, len: lines.length * unit } : null;
 }
 
 export default function App() {
@@ -193,6 +205,11 @@ export default function App() {
   const [anchor, setAnchor] = useState<number | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [showDawn, setShowDawn] = useState(false);
+  // 화면 한 줄의 단위(5/15/30/60분). 저장은 언제나 5분 블록.
+  const [unitMin, setUnitMin] = useState<number>(loadUnitMinutes);
+  const rowUnit = unitOf(unitMin);
+  const u = rowUnit.blocks;
+  useEffect(() => saveUnitMinutes(unitMin), [unitMin]);
   const [theme, setTheme] = useState<"dark" | "light">(
     () => (localStorage.getItem("theme") as "dark" | "light") || "dark"
   );
@@ -268,9 +285,16 @@ export default function App() {
   const undoBusyRef = useRef(false);
 
   const [rangeStart, rangeEnd] = showDawn ? FULL_RANGE : DAY_RANGE;
+  // 줄마다 첫 블록. lastRow = 마지막 줄의 첫 블록, viewEnd = 보이는 마지막 블록.
   const visibleBlocks = useMemo(
-    () => Array.from({ length: rangeEnd - rangeStart + 1 }, (_, i) => rangeStart + i),
-    [rangeStart, rangeEnd]
+    () => rowStarts(rangeStart, rangeEnd, u),
+    [rangeStart, rangeEnd, u]
+  );
+  const lastRow = visibleBlocks[visibleBlocks.length - 1];
+  const viewEnd = lastRow + u - 1;
+  const snapRow = useCallback(
+    (b: number) => Math.min(lastRow, Math.max(rangeStart, snapToRow(b, rangeStart, u))),
+    [rangeStart, lastRow, u]
   );
 
   const days = useMemo(() => weekDates(weekStart), [weekStart]);
@@ -308,6 +332,24 @@ export default function App() {
     [occ]
   );
 
+  // 블록 위의 일정. 그 블록이 비었으면 그 블록이 속한 줄에 걸친 첫 일정
+  // (1시간 보기의 09:00 줄을 누르면 09:15 일정이 잡히도록).
+  const ownerAt = useCallback(
+    (col: number, block: number) => {
+      const exact = cellAt(col, block);
+      if (exact) return exact;
+      const row = snapToRow(block, rangeStart, u);
+      for (let b = row; b < row + u; b++) {
+        const o = cellAt(col, b);
+        if (o) return o;
+      }
+      return undefined;
+    },
+    [cellAt, rangeStart, u]
+  );
+  // 선택 헤드가 속한 줄의 첫 블록(새 일정·추천은 여기서 시작한다).
+  const selRow = snapRow(selected.block);
+
   // 현재 선택 범위(같은 열 내 블록 start..end).
   // - 다중 선택(anchor 설정): anchor..head
   // - 단일 선택이 병합 이벤트 위면: 그 이벤트 전체 span 으로 확장(선택 박스가 칸 전체를 덮음)
@@ -315,29 +357,30 @@ export default function App() {
   let selStart: number;
   let selEnd: number;
   if (anchor !== null) {
-    selStart = Math.min(anchor, selected.block);
-    selEnd = Math.max(anchor, selected.block);
+    const aRow = snapRow(anchor);
+    selStart = Math.min(aRow, selRow);
+    selEnd = Math.max(aRow, selRow) + u - 1;
   } else {
-    const owner = cellAt(selected.col, selected.block);
+    const owner = ownerAt(selected.col, selected.block);
     if (owner) {
       selStart = owner.event.start_block;
       selEnd = owner.event.start_block + owner.event.span - 1;
     } else {
-      selStart = selected.block;
-      selEnd = selected.block;
+      selStart = selRow;
+      selEnd = selRow + u - 1;
     }
   }
   const selLen = selEnd - selStart + 1;
 
   // ── 선택 칸이 비었으면 추천 조회 ─────────────────────────────
   useEffect(() => {
-    const here = cellAt(selected.col, selected.block);
+    const here = ownerAt(selected.col, selected.block);
     if (here) {
       setSuggestion(null);
       return;
     }
     let alive = true;
-    api.getSuggestion(selected.col, selected.block).then((res) => {
+    api.getSuggestion(selected.col, selRow).then((res) => {
       if (!alive) return;
       setSuggestion(res);
       setCandIdx(0);
@@ -346,7 +389,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, [selected, cellAt]);
+  }, [selected, selRow, ownerAt]);
 
   const candidates = suggestion?.candidates ?? [];
   const current = candidates[candIdx];
@@ -357,13 +400,13 @@ export default function App() {
     !editing &&
     !drag &&
     !resize &&
-    selLen === 1;
+    selLen === u;
 
   const ghost: GhostState | undefined =
     ghostActive && current
       ? {
           col: selected.col,
-          block: selected.block,
+          block: selRow,
           label: current.label,
           span: current.span,
           confidence: current.confidence,
@@ -476,21 +519,20 @@ export default function App() {
     return () => window.removeEventListener("mouseup", up);
   }, []);
 
-  const moveSel = (dCol: number, dBlock: number) => {
+  // dRow 줄만큼 이동(한 줄 = 지금 단위). 줄 중간(단위에 안 맞는 일정의 시작)에
+  // 있었다면 그 줄 기준으로 움직인다.
+  const moveSel = (dCol: number, dRow: number) => {
     setAnchor(null); // 일반 이동은 다중 선택 해제
     setSelected((s) => ({
       col: Math.min(6, Math.max(0, s.col + dCol)),
-      block: Math.min(rangeEnd, Math.max(rangeStart, s.block + dBlock)),
+      block: dRow ? snapRow(snapRow(s.block) + dRow * u) : s.block,
     }));
   };
 
   // Shift+↑/↓: 같은 열에서 선택 범위를 늘린다(헤드만 이동, anchor 고정).
-  const extendSel = (dBlock: number) => {
-    setAnchor((a) => (a === null ? selected.block : a));
-    setSelected((s) => ({
-      ...s,
-      block: Math.min(rangeEnd, Math.max(rangeStart, s.block + dBlock)),
-    }));
+  const extendSel = (dRow: number) => {
+    setAnchor((a) => (a === null ? selRow : a));
+    setSelected((s) => ({ ...s, block: snapRow(snapRow(s.block) + dRow * u) }));
   };
 
   const acceptGhost = useCallback(async () => {
@@ -499,17 +541,17 @@ export default function App() {
     pushUndo();
     await api.saveEvent({
       date: toISO(days[selected.col]),
-      start_block: selected.block,
+      start_block: selRow,
       span,
       label: current.label,
       source: "autocomplete",
     });
     await reload();
-    // 다음 빈 칸으로 포커스 이동
-    const next = Math.min(rangeEnd, selected.block + span);
+    // 다음 빈 줄로 포커스 이동
+    const next = snapRow(ceilToRow(selRow + span, rangeStart, u));
     setSelected((s) => ({ ...s, block: next }));
     focusBoard();
-  }, [current, days, selected, reload, rangeEnd, pushUndo]);
+  }, [current, days, selected, selRow, reload, snapRow, rangeStart, u, pushUndo]);
 
   // 범위 내 칸이 모두 비어있나?
   const rangeAllEmpty = (col: number, start: number, end: number) => {
@@ -539,7 +581,7 @@ export default function App() {
   };
 
   const openEditor = (col: number, block: number, initial: string) => {
-    const owner = cellAt(col, block);
+    const owner = ownerAt(col, block);
     if (owner) {
       setEditing({
         col,
@@ -550,7 +592,7 @@ export default function App() {
         important: owner.event.important,
       });
     } else {
-      setEditing({ col, block, value: initial, span: 1 });
+      setEditing({ col, block: snapRow(block), value: initial, span: u });
     }
   };
 
@@ -774,7 +816,7 @@ export default function App() {
       }
       // 잡은 지점이 커서 아래 오도록 보정하고, 보이는 시간 범위 안으로 자른다
       // (접혀 있는 새벽 칸으로 떨어져 사라지는 일이 없게).
-      const maxStart = Math.max(rangeStart, rangeEnd - d.span + 1);
+      const maxStart = Math.max(rangeStart, viewEnd - d.span + 1);
       const block = Math.min(maxStart, Math.max(rangeStart, hit.block - d.grab));
       if (block !== d.block || hit.col !== d.col || copy !== d.copy) {
         updateDrag({ ...d, col: hit.col, block, copy });
@@ -793,7 +835,7 @@ export default function App() {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
     };
-  }, [rangeStart, rangeEnd]);
+  }, [rangeStart, viewEnd]);
 
   // ── 가장자리 끌어 길이 조절 ──────────────────────────────────
   const updateResize = (r: ResizeDrag | null) => {
@@ -808,9 +850,10 @@ export default function App() {
     updateResize({
       event: ev,
       edge,
-      bounds: resizeBounds(ev, sameDay, rangeStart, rangeEnd),
+      bounds: resizeBounds(ev, sameDay, rangeStart, viewEnd),
       start: ev.start_block,
       span: ev.span,
+      unit: u,
     });
   };
 
@@ -851,7 +894,7 @@ export default function App() {
       // 다른 요일 열 위로 가도 세로 위치(블록)만 쓴다.
       const hit = cellFromPoint(e.clientX, e.clientY);
       if (!hit) return;
-      const next = resizeTo(r.event, r.edge, hit.block, r.bounds);
+      const next = resizeTo(r.event, r.edge, hit.block, r.bounds, r.unit);
       if (next.start_block !== r.start || next.span !== r.span) {
         updateResize({ ...r, start: next.start_block, span: next.span });
       }
@@ -876,7 +919,8 @@ export default function App() {
     const col = selected.col;
     const cells: ClipCell[] = [];
     const ids: string[] = [];
-    const lines: string[] = new Array(selLen).fill("");
+    // 시스템 클립보드 텍스트는 화면 한 줄 = 텍스트 한 줄.
+    const lines: string[] = new Array(Math.ceil(selLen / u)).fill("");
     for (let b = selStart; b <= selEnd; b++) {
       const o = cellAt(col, b);
       if (!o) continue;
@@ -891,7 +935,8 @@ export default function App() {
         important: ev.important,
       });
       ids.push(ev.id);
-      lines[s - selStart] = ev.label;
+      const line = Math.floor((s - selStart) / u);
+      if (!lines[line]) lines[line] = ev.label;
     }
     const text = lines.join("\n");
     let synced = true;
@@ -924,7 +969,7 @@ export default function App() {
         /* 못 읽으면 내부 클립보드로 진행 */
       }
       if (text !== null && (!data || text !== data.text)) {
-        const parsed = parseClipText(text);
+        const parsed = parseClipText(text, u);
         data = parsed
           ? {
               ...parsed,
@@ -949,7 +994,7 @@ export default function App() {
       anchor !== null && selLen > data.len && selLen % data.len === 0
         ? selLen / data.len
         : 1;
-    const total = Math.min(data.len * reps, rangeEnd + 1 - start);
+    const total = Math.min(data.len * reps, viewEnd + 1 - start);
     if (total < 1) return;
 
     const items: { block: number; span: number; label: string; important: boolean }[] =
@@ -957,8 +1002,8 @@ export default function App() {
     for (let r = 0; r < reps; r++) {
       for (const c of data.cells) {
         const block = start + r * data.len + c.offset;
-        const span = Math.min(c.span, rangeEnd + 1 - block);
-        if (block > rangeEnd || span < 1) continue;
+        const span = Math.min(c.span, viewEnd + 1 - block);
+        if (block > viewEnd || span < 1) continue;
         items.push({ block, span, label: c.label, important: c.important });
       }
     }
@@ -1221,6 +1266,23 @@ export default function App() {
           >
             <MemoIcon />
           </Button>
+          <div className="seg unit-seg" role="group" aria-label="한 줄 단위">
+            {ROW_UNITS.map((ru) => (
+              <button
+                key={ru.minutes}
+                type="button"
+                className={"seg-btn tip" + (ru.minutes === unitMin ? " on" : "")}
+                data-tip={`한 줄 = ${ru.label}`}
+                aria-pressed={ru.minutes === unitMin}
+                onClick={() => {
+                  setUnitMin(ru.minutes);
+                  focusBoard();
+                }}
+              >
+                {ru.label}
+              </button>
+            ))}
+          </div>
           <Button
             icon
             className="tip"
@@ -1283,7 +1345,8 @@ export default function App() {
         noteCells={noteCells}
         visibleBlocks={visibleBlocks}
         rangeStart={rangeStart}
-        rowHeight={ROW_HEIGHT}
+        rowHeight={rowUnit.rowHeight}
+        unit={u}
         blockMinutes={BLOCK_MINUTES}
         formatTime={blockToTime}
         isHourStart={isHourStart}

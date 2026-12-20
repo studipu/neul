@@ -37,18 +37,20 @@ export function resizeBounds(
   return { minStart, maxEnd };
 }
 
-/** 포인터가 있는 칸(`block`)으로 해당 가장자리를 옮긴 결과. 최소 1칸은 유지한다. */
+/** 포인터가 있는 줄(`block` = 그 줄의 첫 블록, 줄 길이 `unit` 블록)으로 해당
+   가장자리를 옮긴 결과. 새 가장자리는 줄 경계에 맞춰지고, 최소 1블록은 유지한다. */
 export function resizeTo(
   target: { start_block: number; span: number },
   edge: ResizeEdge,
   block: number,
-  b: ResizeBounds
+  b: ResizeBounds,
+  unit = 1
 ): { start_block: number; span: number } {
   const start = target.start_block;
   const end = target.start_block + target.span;
   if (edge === "bottom") {
-    // 포인터 칸까지 포함 → 끝 = block + 1
-    const newEnd = Math.min(b.maxEnd, Math.max(start + 1, block + 1));
+    // 포인터 줄까지 포함 → 끝 = 그 줄의 끝
+    const newEnd = Math.min(b.maxEnd, Math.max(start + 1, block + unit));
     return { start_block: start, span: newEnd - start };
   }
   const newStart = Math.max(b.minStart, Math.min(end - 1, block));

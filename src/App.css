@@ -116,3 +116,9 @@
   background: var(--ds-panel-2);
   box-shadow: inset 0 0 0 1px var(--ds-accent);
 }
+
+/* 한 줄 단위(5분/15분/30분/1시간) — 상단바용으로 조금 작게 */
+.unit-seg .seg-btn {
+  padding: 4px 9px;
+  white-space: nowrap;
+}
