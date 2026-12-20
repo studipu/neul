@@ -32,6 +32,7 @@ function ev(date: string, start: number, span: number, label: string): EventDto 
     label,
     tags: [],
     color: null,
+    category_id: null,
     source: "manual",
     updated_at: 0,
     important: false,

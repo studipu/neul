@@ -34,8 +34,9 @@ pub fn suggest_cell(
     today: chrono::NaiveDate,
 ) -> rusqlite::Result<SuggestionResult> {
     let mut stmt = conn.prepare(
-        "SELECT e.activity_id, e.label, e.span, e.date, a.color
+        "SELECT e.activity_id, e.label, e.span, e.date, COALESCE(c.color, a.color)
          FROM events e JOIN activities a ON a.id = e.activity_id
+         LEFT JOIN categories c ON c.id = a.category
          WHERE e.weekday = ?1 AND e.start_block = ?2 AND e.deleted = 0",
     )?;
     let rows = stmt.query_map(params![weekday, block], |row| {

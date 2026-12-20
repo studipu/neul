@@ -20,7 +20,10 @@ pub struct EventDto {
     /// 표시용 원문 라벨
     pub label: String,
     pub tags: Vec<String>,
+    /// 표시 색: 활동의 카테고리 색, 카테고리가 없으면 활동 자체의 색
     pub color: Option<String>,
+    /// 활동의 카테고리 id (없으면 None)
+    pub category_id: Option<String>,
     /// autocomplete | manual | llm
     pub source: String,
     pub updated_at: i64,
@@ -72,6 +75,23 @@ pub struct ActivityDto {
     pub canonical: String,
     pub color: Option<String>,
     pub category: Option<String>,
+}
+
+/// 카테고리 — 활동 여러 개를 한 색으로 묶는다.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CategoryDto {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub sort: i64,
+}
+
+/// 카테고리 저장 입력. `id`가 있으면 수정, 없으면 새로 만든다(맨 뒤에 붙음).
+#[derive(Debug, Clone, Deserialize)]
+pub struct SaveCategoryInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub color: String,
 }
 
 /// 패턴 엔진이 내놓는 후보 하나.

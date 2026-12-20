@@ -9,7 +9,10 @@ export interface EventDto {
   activity_id: string;
   label: string;
   tags: string[];
+  /** 표시 색: 활동의 카테고리 색, 없으면 활동 자체의 색 */
   color: string | null;
+  /** 활동의 카테고리 id */
+  category_id: string | null;
   source: string;
   updated_at: number;
   important: boolean;
@@ -44,6 +47,13 @@ export interface Candidate {
 export interface SuggestionResult {
   candidates: Candidate[];
   show: boolean;
+}
+
+export interface CategoryDto {
+  id: string;
+  name: string;
+  color: string;
+  sort: number;
 }
 
 export interface ActivityDto {

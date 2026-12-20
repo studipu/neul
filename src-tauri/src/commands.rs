@@ -44,6 +44,7 @@ fn row_to_event(row: &rusqlite::Row) -> rusqlite::Result<EventDto> {
         label: row.get("label")?,
         tags,
         color: row.get("color")?,
+        category_id: row.get("category_id")?,
         source: row.get("source")?,
         updated_at: row.get("updated_at")?,
         important: row.get("important")?,
@@ -51,8 +52,10 @@ fn row_to_event(row: &rusqlite::Row) -> rusqlite::Result<EventDto> {
 }
 
 const EVENT_SELECT: &str = "SELECT e.id, e.date, e.weekday, e.start_block, e.span, \
-    e.activity_id, e.label, e.tags, e.source, e.updated_at, e.important, a.color \
-    FROM events e JOIN activities a ON a.id = e.activity_id";
+    e.activity_id, e.label, e.tags, e.source, e.updated_at, e.important, \
+    COALESCE(c.color, a.color) AS color, c.id AS category_id \
+    FROM events e JOIN activities a ON a.id = e.activity_id \
+    LEFT JOIN categories c ON c.id = a.category";
 
 /// 주(월~일)의 모든 일정. `week_start`는 해당 주 월요일(YYYY-MM-DD).
 #[tauri::command]

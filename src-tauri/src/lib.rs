@@ -1,3 +1,4 @@
+mod categories;
 mod commands;
 mod db;
 mod engine;
@@ -363,6 +364,11 @@ pub fn run() {
             commands::get_suggestion,
             commands::get_day_suggestions,
             commands::list_activities,
+            categories::list_categories,
+            categories::save_category,
+            categories::delete_category,
+            categories::set_activity_category,
+            categories::set_activity_color,
             commands::get_day_notes,
             commands::save_day_note,
             commands::llm_get_settings,

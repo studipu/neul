@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 /// - 3: events.important 컬럼을 정식 마이그레이션으로 (예전엔 ALTER 를 매번 시도)
 /// - 4: 5분 블록 (start_block 0..287) — v3 데이터는 start_block·span ×3.
 ///   화면 칸 단위(5/15/30/60분)는 저장과 분리돼 프론트에서 고른다.
-pub const SCHEMA_VERSION: i64 = 4;
+/// - 5: categories 표 + 기본 카테고리. activities.category 는 카테고리 id.
+pub const SCHEMA_VERSION: i64 = 5;
 
 /// 마이그레이션 한 단계: `to - 1` → `to`.
 struct Migration {
@@ -24,6 +25,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration { to: 2, name: "30분 → 15분 블록", run: migrate_30min_to_15min },
     Migration { to: 3, name: "events.important 컬럼", run: ensure_important_column },
     Migration { to: 4, name: "15분 → 5분 블록", run: migrate_15min_to_5min },
+    Migration { to: 5, name: "카테고리", run: seed_default_categories },
 ];
 
 /// DB를 열 수 없는 이유. 프론트의 복구 화면이 종류별로 안내한다.
@@ -180,6 +182,31 @@ fn migrate_30min_to_15min(conn: &Connection) -> rusqlite::Result<()> {
         "UPDATE duration_stats SET block = block * 2, span = span * 2",
         [],
     )?;
+    Ok(())
+}
+
+/// 기본 카테고리(이름, 색). 색은 프론트 팔레트(src/lib/palette.ts)와 같은 값.
+pub const DEFAULT_CATEGORIES: &[(&str, &str)] = &[
+    ("업무", "#7c9cf5"),
+    ("공부", "#b79cf5"),
+    ("운동", "#4fd1b0"),
+    ("생활", "#f2cc5b"),
+    ("휴식", "#f08cc8"),
+];
+
+/// v4 -> v5 (그리고 새 DB): 카테고리가 하나도 없으면 기본 카테고리를 넣는다.
+/// 활동에는 아무것도 배정하지 않으므로 기존 화면 색은 그대로다.
+pub fn seed_default_categories(conn: &Connection) -> rusqlite::Result<()> {
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM categories", [], |r| r.get(0))?;
+    if n > 0 {
+        return Ok(());
+    }
+    for (i, (name, color)) in DEFAULT_CATEGORIES.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO categories(id, name, color, sort) VALUES (?1, ?2, ?3, ?4)",
+            params![uuid::Uuid::new_v4().to_string(), name, color, i as i64],
+        )?;
+    }
     Ok(())
 }
 
@@ -445,6 +472,14 @@ pub(crate) fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
             PRIMARY KEY (weekday, block, activity_id, span)
         );
 
+        -- 카테고리: 활동(activities.category)에 붙여 같은 색으로 묶는다
+        CREATE TABLE IF NOT EXISTS categories (
+            id    TEXT PRIMARY KEY,
+            name  TEXT NOT NULL,
+            color TEXT NOT NULL,
+            sort  INTEGER NOT NULL DEFAULT 0
+        );
+
         -- 날짜별 메모 (date 기준, 이벤트와 독립)
         CREATE TABLE IF NOT EXISTS day_notes (
             date       TEXT PRIMARY KEY,   -- YYYY-MM-DD
@@ -459,10 +494,14 @@ pub(crate) fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
     // (schema_version 이 없는 아주 초기 DB는 1 로 표시해 30분 → 15분 변환부터 밟는다.)
     let has_events: i64 = conn.query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0))?;
     let initial = if has_events == 0 { SCHEMA_VERSION } else { 1 };
-    conn.execute(
+    let inserted = conn.execute(
         "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?1)",
         params![initial.to_string()],
     )?;
+    // 막 만든 DB는 마이그레이션을 밟지 않으므로 기본 카테고리를 여기서 넣는다.
+    if inserted == 1 && initial == SCHEMA_VERSION {
+        seed_default_categories(conn)?;
+    }
     Ok(())
 }
 
@@ -884,5 +923,30 @@ mod tests {
         assert!(backup_db(&conn, &dest).is_err());
         assert_eq!(std::fs::read(&dest).unwrap(), b"keep");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn v4_gets_default_categories_without_touching_activities() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn).unwrap();
+        // v4 시절: categories 표가 비어 있고 활동은 카테고리가 없다.
+        conn.execute("DELETE FROM categories", []).unwrap();
+        let aid = resolve_activity(&conn, "팀 회의").unwrap();
+        let before: (Option<String>, Option<String>) = conn
+            .query_row("SELECT color, category FROM activities WHERE id = ?1", params![aid], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        conn.execute("UPDATE meta SET value = '4' WHERE key = 'schema_version'", []).unwrap();
+        migrate(&conn).unwrap();
+        assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM categories", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, DEFAULT_CATEGORIES.len() as i64);
+        let after: (Option<String>, Option<String>) = conn
+            .query_row("SELECT color, category FROM activities WHERE id = ?1", params![aid], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(before, after, "활동 색·카테고리는 그대로");
     }
 }

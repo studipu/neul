@@ -5,6 +5,7 @@ import type {
   ActivityDto,
   BackupInfo,
   Candidate,
+  CategoryDto,
   DayNoteDto,
   EventDto,
   LlmCandidate,
@@ -43,6 +44,35 @@ export function getDaySuggestions(
 
 export function listActivities(): Promise<ActivityDto[]> {
   return invoke("list_activities");
+}
+
+export function listCategories(): Promise<CategoryDto[]> {
+  return invoke("list_categories");
+}
+
+export function saveCategory(input: {
+  id?: string;
+  name: string;
+  color: string;
+}): Promise<CategoryDto> {
+  return invoke("save_category", { input });
+}
+
+export function deleteCategory(id: string): Promise<void> {
+  return invoke("delete_category", { id });
+}
+
+/** 활동(같은 라벨의 일정 전체)에 카테고리를 붙이거나(null이면) 뗀다. */
+export function setActivityCategory(
+  activityId: string,
+  categoryId: string | null
+): Promise<void> {
+  return invoke("set_activity_category", { activityId, categoryId });
+}
+
+/** 활동 자체의 색(카테고리가 없을 때 보이는 색). */
+export function setActivityColor(activityId: string, color: string): Promise<void> {
+  return invoke("set_activity_color", { activityId, color });
 }
 
 export function getDayNotes(weekStart: string): Promise<DayNoteDto[]> {
