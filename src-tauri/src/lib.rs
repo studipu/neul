@@ -1,6 +1,7 @@
 mod commands;
 mod db;
 mod engine;
+mod llm;
 mod models;
 mod time;
 
@@ -166,6 +167,11 @@ pub fn run() {
             commands::list_activities,
             commands::get_day_notes,
             commands::save_day_note,
+            commands::llm_get_settings,
+            commands::llm_save_settings,
+            commands::llm_status,
+            commands::llm_parse,
+            commands::llm_commit,
             toggle_widget_window,
             show_main_window,
         ])

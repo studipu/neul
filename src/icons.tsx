@@ -98,3 +98,11 @@ export const MemoIcon = ({ size = 16 }: { size?: number }) => (
     <path d="M14 3v6h6M8 13h6M8 16.5h4" />
   </Icon>
 );
+
+/** 말풍선 + 반짝임 — 자연어 입력 */
+export const ChatSparkIcon = () => (
+  <Icon>
+    <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+    <path d="M12 8.5v4M10 10.5h4" />
+  </Icon>
+);

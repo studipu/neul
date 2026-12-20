@@ -6,6 +6,10 @@ import type {
   Candidate,
   DayNoteDto,
   EventDto,
+  LlmCandidate,
+  LlmCommitItem,
+  LlmSettings,
+  LlmStatus,
   SaveEventInput,
   SuggestionResult,
 } from "../types";
@@ -48,4 +52,28 @@ export function saveDayNote(input: {
   text: string;
 }): Promise<void> {
   return invoke("save_day_note", { input });
+}
+
+// ── 로컬 LLM (선택 기능). 실패는 모두 사람이 읽을 수 있는 문자열로 reject 된다. ──
+
+export function llmGetSettings(): Promise<LlmSettings> {
+  return invoke("llm_get_settings");
+}
+
+export function llmSaveSettings(settings: LlmSettings): Promise<LlmSettings> {
+  return invoke("llm_save_settings", { settings });
+}
+
+export function llmStatus(): Promise<LlmStatus> {
+  return invoke("llm_status");
+}
+
+/** 자연어 -> 검증된 후보(저장하지 않음). */
+export function llmParse(text: string): Promise<LlmCandidate[]> {
+  return invoke("llm_parse", { text });
+}
+
+/** 확인한 후보 저장(source='llm'). 하나라도 틀리면 아무것도 저장하지 않는다. */
+export function llmCommit(items: LlmCommitItem[]): Promise<EventDto[]> {
+  return invoke("llm_commit", { items });
 }

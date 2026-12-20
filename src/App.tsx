@@ -26,9 +26,11 @@ import {
 } from "./ui";
 import type { ColumnHead, DragPreview, GhostState, Marquee } from "./ui";
 import { Settings } from "./Settings";
+import { NlInput } from "./NlInput";
 import type { AlignH, AlignV } from "./Settings";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  ChatSparkIcon,
   ChevronLeft,
   ChevronRight,
   GearIcon,
@@ -188,6 +190,8 @@ export default function App() {
 
   // ── 설정: 일정 셀 텍스트 정렬(기본 가운데) ──────────────────
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // 자연어 입력(로컬 LLM, 선택 기능) 모달
+  const [nlOpen, setNlOpen] = useState(false);
   const savedAlign = (() => {
     try {
       return JSON.parse(localStorage.getItem("cellAlign") || "{}");
@@ -633,6 +637,37 @@ export default function App() {
       });
     }
     await reload();
+    focusBoard();
+  };
+
+  // ── 자연어 입력 저장 전후 ──────────────────────────────────────
+  // 저장할 일정이 모두 한 주에 있으면 그 주의 현재 상태를 되돌리기 스택에 쌓는다
+  // (여러 주에 걸치면 스냅샷 하나로 되돌릴 수 없어 기록하지 않는다).
+  const beforeNlSave = async (dates: string[]) => {
+    const weeks = new Set(dates.map((d) => toISO(mondayOf(fromISO(d)))));
+    if (weeks.size !== 1) return;
+    const [week] = weeks;
+    const evs =
+      week === snapRef.current.week ? snapRef.current.events : await api.getWeek(week);
+    setUndoStack((s) => [...s.slice(-49), { week, events: evs }]);
+    setRedoStack([]);
+  };
+
+  // 저장 후: 첫 일정이 있는 주로 이동(같은 주면 다시 읽기)하고 그 칸을 선택한다.
+  const afterNlSave = async (saved: EventDto[]) => {
+    setNlOpen(false);
+    const first = [...saved].sort((a, b) =>
+      a.date === b.date ? a.start_block - b.start_block : a.date < b.date ? -1 : 1
+    )[0];
+    if (first) {
+      const week = mondayOf(fromISO(first.date));
+      if (toISO(week) !== toISO(weekStart)) setWeekStart(week);
+      else await reload();
+      setAnchor(null);
+      setSelected({ col: first.weekday, block: first.start_block });
+    } else {
+      await reload();
+    }
     focusBoard();
   };
 
@@ -1112,6 +1147,17 @@ export default function App() {
 
           <span className="topbar__divider" aria-hidden="true" />
 
+          <Button
+            className="tip"
+            data-tip="자연어로 일정 추가 (로컬 LLM)"
+            onClick={() => setNlOpen(true)}
+            aria-label="자연어로 일정 추가"
+          >
+            <span className="btn-icon-text">
+              <ChatSparkIcon /> 자연어
+            </span>
+          </Button>
+
           <Button variant="accent" onClick={applyDayTemplate}>
             <span className="btn-icon-text">
               <SparklesIcon /> 하루 템플릿
@@ -1179,6 +1225,21 @@ export default function App() {
           onAlignH={setAlignH}
           onAlignV={setAlignV}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {nlOpen && (
+        <NlInput
+          onClose={() => {
+            setNlOpen(false);
+            focusBoard();
+          }}
+          onOpenSettings={() => {
+            setNlOpen(false);
+            setSettingsOpen(true);
+          }}
+          onBeforeSave={beforeNlSave}
+          onSaved={afterNlSave}
         />
       )}
 

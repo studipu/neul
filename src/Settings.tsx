@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import "./Settings.css";
+import { LlmSettingsSection } from "./LlmSettingsSection";
 
 export type AlignH = "left" | "center" | "right";
 export type AlignV = "top" | "center" | "bottom";
@@ -23,7 +24,7 @@ interface SettingsProps {
   onClose: () => void;
 }
 
-/** 설정 모달 — 현재는 일정 셀 텍스트 정렬을 조절한다. */
+/** 설정 모달 — 일정 셀 텍스트 정렬, 로컬 LLM(선택). */
 export function Settings({
   alignH,
   alignV,
@@ -94,6 +95,8 @@ export function Settings({
             <span className="ds-event__label">예시 일정</span>
           </div>
         </div>
+
+        <LlmSettingsSection />
       </div>
     </div>
   );

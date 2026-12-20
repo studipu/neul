@@ -2,10 +2,11 @@
 
 use crate::db::{rebuild_stats, resolve_activity};
 use crate::engine::suggest_cell;
+use crate::llm::{self, Existing, LlmCandidate, LlmSettings, LlmStatus};
 use crate::time::{valid_range, BLOCKS_PER_DAY};
 use crate::models::{
-    ActivityDto, Candidate, DayNoteDto, EventDto, SaveDayNoteInput, SaveEventInput,
-    SuggestionResult,
+    ActivityDto, Candidate, DayNoteDto, EventDto, LlmCommitItem, SaveDayNoteInput,
+    SaveEventInput, SuggestionResult,
 };
 use chrono::{Datelike, Local, NaiveDate};
 use rusqlite::{params, Connection};
@@ -88,9 +89,21 @@ pub fn save_event(state: State<AppState>, input: SaveEventInput) -> Result<Event
         return Err("잘못된 블록/지속시간 값입니다".into());
     }
     let conn = state.db.lock().map_err(map_err)?;
+    let id = upsert_event(&conn, &input)?;
+
+    rebuild_stats(&conn, today()).map_err(map_err)?;
+
+    let event = conn
+        .query_row(&format!("{EVENT_SELECT} WHERE e.id = ?1"), params![id], row_to_event)
+        .map_err(map_err)?;
+    Ok(event)
+}
+
+/// events 한 행을 넣거나 고친다(통계 재생성은 호출한 쪽에서). 반환: id.
+fn upsert_event(conn: &Connection, input: &SaveEventInput) -> Result<String, String> {
     let date = NaiveDate::parse_from_str(&input.date, "%Y-%m-%d").map_err(map_err)?;
     let weekday = date.weekday().num_days_from_monday() as i64;
-    let activity_id = resolve_activity(&conn, &input.label).map_err(map_err)?;
+    let activity_id = resolve_activity(conn, &input.label).map_err(map_err)?;
     let tags_json = serde_json::to_string(&input.tags).unwrap_or_else(|_| "[]".into());
     let id = input.id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let ts = now_ms();
@@ -108,13 +121,7 @@ pub fn save_event(state: State<AppState>, input: SaveEventInput) -> Result<Event
                 activity_id, input.label.trim(), tags_json, input.source, ts, input.important],
     )
     .map_err(map_err)?;
-
-    rebuild_stats(&conn, today()).map_err(map_err)?;
-
-    let event = conn
-        .query_row(&format!("{EVENT_SELECT} WHERE e.id = ?1"), params![id], row_to_event)
-        .map_err(map_err)?;
-    Ok(event)
+    Ok(id)
 }
 
 /// 소프트 삭제(tombstone) + 통계 재생성.
@@ -242,4 +249,220 @@ pub fn save_day_note(state: State<AppState>, input: SaveDayNoteInput) -> Result<
         .map_err(map_err)?;
     }
     Ok(())
+}
+
+// ── 로컬 LLM (선택 기능) ─────────────────────────────────────────
+// 자동완성은 패턴 엔진이 맡고, 아래 커맨드는 자연어 입력 기능에서만 쓴다.
+// LLM 이 꺼져 있거나 Ollama 가 없어도 나머지 커맨드는 전혀 영향받지 않는다.
+
+const LLM_SETTINGS_KEY: &str = "llm_settings";
+
+fn load_llm_settings(conn: &Connection) -> LlmSettings {
+    conn.query_row(
+        "SELECT value FROM meta WHERE key = ?1",
+        params![LLM_SETTINGS_KEY],
+        |r| r.get::<_, String>(0),
+    )
+    .ok()
+    .and_then(|s| serde_json::from_str(&s).ok())
+    .unwrap_or_default()
+}
+
+/// from..=to 날짜의 (삭제되지 않은) 일정.
+fn load_existing(conn: &Connection, from: &str, to: &str) -> Result<Vec<Existing>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT date, start_block, span, label FROM events
+             WHERE deleted = 0 AND date BETWEEN ?1 AND ?2 ORDER BY date, start_block",
+        )
+        .map_err(map_err)?;
+    let rows = stmt
+        .query_map(params![from, to], |r| {
+            Ok(Existing {
+                date: r.get(0)?,
+                start_block: r.get(1)?,
+                span: r.get(2)?,
+                label: r.get(3)?,
+            })
+        })
+        .map_err(map_err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(map_err)
+}
+
+#[tauri::command]
+pub fn llm_get_settings(state: State<AppState>) -> Result<LlmSettings, String> {
+    let conn = state.db.lock().map_err(map_err)?;
+    Ok(load_llm_settings(&conn))
+}
+
+#[tauri::command]
+pub fn llm_save_settings(state: State<AppState>, settings: LlmSettings) -> Result<LlmSettings, String> {
+    let settings = settings.normalized()?;
+    let conn = state.db.lock().map_err(map_err)?;
+    conn.execute(
+        "INSERT INTO meta(key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![LLM_SETTINGS_KEY, serde_json::to_string(&settings).map_err(map_err)?],
+    )
+    .map_err(map_err)?;
+    Ok(settings)
+}
+
+/// Ollama 연결·모델 설치 여부. HTTP 는 별도 스레드에서 해 UI 를 막지 않는다.
+#[tauri::command]
+pub async fn llm_status(state: State<'_, AppState>) -> Result<LlmStatus, String> {
+    let settings = {
+        let conn = state.db.lock().map_err(map_err)?;
+        load_llm_settings(&conn)
+    };
+    tauri::async_runtime::spawn_blocking(move || llm::status(&settings))
+        .await
+        .map_err(map_err)
+}
+
+/// 자연어 문장 -> 검증된 일정 후보(저장하지 않음).
+#[tauri::command]
+pub async fn llm_parse(state: State<'_, AppState>, text: String) -> Result<Vec<LlmCandidate>, String> {
+    let now = Local::now().naive_local();
+    let (settings, prompt_existing) = {
+        let conn = state.db.lock().map_err(map_err)?;
+        let from = now.date().format("%Y-%m-%d").to_string();
+        let to = (now.date() + chrono::Duration::days(13)).format("%Y-%m-%d").to_string();
+        (load_llm_settings(&conn), load_existing(&conn, &from, &to)?)
+    };
+    // DB 잠금을 쥔 채로 LLM 을 기다리지 않는다(그동안에도 그리드는 정상 동작).
+    let raw = tauri::async_runtime::spawn_blocking(move || {
+        llm::request_events(&settings, &text, now, &prompt_existing)
+    })
+    .await
+    .map_err(map_err)??;
+
+    // 모델이 낸 날짜 전체의 기존 일정을 다시 읽어 검증한다.
+    let conn = state.db.lock().map_err(map_err)?;
+    let mut existing = Vec::new();
+    let mut dates: Vec<String> = raw.iter().map(|r| r.date.trim().to_string()).collect();
+    dates.sort();
+    dates.dedup();
+    for d in dates {
+        existing.extend(load_existing(&conn, &d, &d)?);
+    }
+    Ok(llm::validate(raw, &existing, now.date()))
+}
+
+/// 사용자가 확인한 후보를 저장한다(source = 'llm'). 저장 직전에 현재 DB 기준으로
+/// 다시 검증하고, 하나라도 틀리면 아무것도 저장하지 않는다(트랜잭션).
+#[tauri::command]
+pub fn llm_commit(state: State<AppState>, items: Vec<LlmCommitItem>) -> Result<Vec<EventDto>, String> {
+    let conn = state.db.lock().map_err(map_err)?;
+    let ids = commit_llm_items(&conn, &items, today())?;
+    rebuild_stats(&conn, today()).map_err(map_err)?;
+    let mut out = Vec::new();
+    for id in ids {
+        out.push(
+            conn.query_row(&format!("{EVENT_SELECT} WHERE e.id = ?1"), params![id], row_to_event)
+                .map_err(map_err)?,
+        );
+    }
+    Ok(out)
+}
+
+pub(crate) fn commit_llm_items(
+    conn: &Connection,
+    items: &[LlmCommitItem],
+    today: NaiveDate,
+) -> Result<Vec<String>, String> {
+    if items.is_empty() {
+        return Err("저장할 일정이 없습니다".into());
+    }
+    let mut seen: Vec<(String, i64, i64, String)> = Vec::new();
+    for (i, it) in items.iter().enumerate() {
+        let n = i + 1;
+        let d = llm::check_fields(&it.date, it.start_block, it.span, &it.label, today)
+            .map_err(|e| format!("{n}번째 일정({}): {e}", it.label))?;
+        let date = d.format("%Y-%m-%d").to_string();
+        for e in load_existing(conn, &date, &date)? {
+            if llm::overlaps(it.start_block, it.span, e.start_block, e.span) {
+                return Err(format!(
+                    "{n}번째 일정({})이 기존 일정({})과 겹쳐 저장하지 않았습니다",
+                    it.label, e.label
+                ));
+            }
+        }
+        if let Some(o) = seen
+            .iter()
+            .find(|o| o.0 == date && llm::overlaps(it.start_block, it.span, o.1, o.2))
+        {
+            return Err(format!("{n}번째 일정({})이 {}과 겹칩니다", it.label, o.3));
+        }
+        seen.push((date, it.start_block, it.span, it.label.trim().to_string()));
+    }
+
+    let tx = conn.unchecked_transaction().map_err(map_err)?;
+    let mut ids = Vec::new();
+    for (date, start_block, span, label) in seen {
+        ids.push(upsert_event(
+            &tx,
+            &SaveEventInput {
+                id: None,
+                date,
+                start_block,
+                span,
+                label,
+                tags: vec![],
+                source: "llm".into(),
+                important: false,
+            },
+        )?);
+    }
+    tx.commit().map_err(map_err)?;
+    Ok(ids)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::init_schema;
+
+    fn db() -> Connection {
+        let c = Connection::open_in_memory().unwrap();
+        init_schema(&c).unwrap();
+        c
+    }
+    fn item(date: &str, start: i64, span: i64, label: &str) -> LlmCommitItem {
+        LlmCommitItem { date: date.into(), start_block: start, span, label: label.into() }
+    }
+    fn today() -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, 20).unwrap()
+    }
+    fn count(c: &Connection) -> i64 {
+        c.query_row("SELECT COUNT(*) FROM events", [], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn commit_saves_with_llm_source() {
+        let c = db();
+        let ids = commit_llm_items(&c, &[item("2026-12-21", 36, 4, "보고서"), item("2026-12-21", 52, 2, "운동")], today()).unwrap();
+        assert_eq!(ids.len(), 2);
+        let (src, wd, sb, sp): (String, i64, i64, i64) = c
+            .query_row("SELECT source, weekday, start_block, span FROM events WHERE label='보고서'", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .unwrap();
+        assert_eq!((src.as_str(), wd, sb, sp), ("llm", 0, 36, 4));
+    }
+
+    #[test]
+    fn commit_is_all_or_nothing() {
+        let c = db();
+        commit_llm_items(&c, &[item("2026-12-21", 48, 4, "점심")], today()).unwrap();
+        // 두 번째가 기존 점심과 겹침 → 첫 번째도 저장되지 않아야 함
+        let e = commit_llm_items(&c, &[item("2026-12-21", 36, 4, "보고서"), item("2026-12-21", 50, 2, "통화")], today()).unwrap_err();
+        assert!(e.contains("겹쳐"), "{e}");
+        assert_eq!(count(&c), 1);
+        // 범위 밖 / 서로 겹침도 거부
+        assert!(commit_llm_items(&c, &[item("2026-12-21", 95, 2, "x")], today()).is_err());
+        assert!(commit_llm_items(&c, &[item("2026-12-22", 10, 4, "a"), item("2026-12-22", 12, 2, "b")], today()).is_err());
+        assert!(commit_llm_items(&c, &[], today()).is_err());
+        assert_eq!(count(&c), 1);
+    }
 }

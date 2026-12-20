@@ -98,3 +98,12 @@ pub struct SuggestionResult {
     /// 임계값을 넘어 기본적으로 고스트를 띄울지 여부
     pub show: bool,
 }
+
+/// 자연어 입력에서 사용자가 확인한 일정 하나(저장 요청).
+#[derive(Debug, Clone, Deserialize)]
+pub struct LlmCommitItem {
+    pub date: String,
+    pub start_block: i64,
+    pub span: i64,
+    pub label: String,
+}

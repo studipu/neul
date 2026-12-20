@@ -22,3 +22,5 @@ serde_json = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
+# 로컬 Ollama(HTTP) 호출용. TLS 없이 — loopback 만 허용하므로 필요 없음.
+ureq = { version = "2", default-features = false, features = ["json"] }

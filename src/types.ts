@@ -52,3 +52,41 @@ export interface ActivityDto {
   color: string | null;
   category: string | null;
 }
+
+// ── 로컬 LLM (선택 기능) ──────────────────────────────────────
+
+export interface LlmSettings {
+  enabled: boolean;
+  base_url: string;
+  model: string;
+  timeout_secs: number;
+}
+
+export interface LlmStatus {
+  enabled: boolean;
+  reachable: boolean;
+  model: string;
+  model_installed: boolean;
+  models: string[];
+  error: string | null;
+}
+
+/** LLM 이 낸 후보 하나(검증 결과 포함). error 가 있으면 저장 불가. */
+export interface LlmCandidate {
+  date: string;
+  weekday: number | null;
+  start: string;
+  duration_minutes: number;
+  label: string;
+  start_block: number | null;
+  span: number | null;
+  end: string | null;
+  error: string | null;
+}
+
+export interface LlmCommitItem {
+  date: string;
+  start_block: number;
+  span: number;
+  label: string;
+}
