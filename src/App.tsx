@@ -30,6 +30,8 @@ import { resizeBounds, resizeTo } from "./lib/resize";
 import type { ResizeBounds, ResizeEdge } from "./lib/resize";
 import { Settings } from "./Settings";
 import { NlInput } from "./NlInput";
+import { FillDialog } from "./FillDialog";
+import type { FillItem } from "./lib/fill";
 import type { AlignH, AlignV } from "./Settings";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -205,6 +207,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // 자연어 입력(로컬 LLM, 선택 기능) 모달
   const [nlOpen, setNlOpen] = useState(false);
+  const [fillOpen, setFillOpen] = useState(false);
   const savedAlign = (() => {
     try {
       return JSON.parse(localStorage.getItem("cellAlign") || "{}");
@@ -636,30 +639,24 @@ export default function App() {
     focusBoard();
   };
 
-  const applyDayTemplate = async () => {
-    const weekday = selected.col;
-    const dayName = WEEKDAY_LABELS[weekday];
-    const sugg = await api.getDaySuggestions(weekday);
-    const keys = Object.keys(sugg);
-    if (keys.length === 0) {
-      alert(`${dayName}요일에 적용할 만한 패턴이 아직 없습니다.`);
-      return;
-    }
-    if (!confirm(`${dayName}요일에 평소 템플릿(${keys.length}칸)을 채울까요?`)) return;
+  // 채우기 창(평소 패턴 / 지난주 그대로)에서 고른 일정을 저장한다.
+  // 모두 이번 주 일정이라 되돌리기 한 번으로 통째로 취소된다.
+  const applyFill = async (items: FillItem[]) => {
     pushUndo();
-    for (const k of keys) {
-      const block = Number(k);
-      if (cellAt(weekday, block)) continue; // 이미 찬 칸은 건너뜀
-      const c = sugg[k];
-      await api.saveEvent({
-        date: toISO(days[weekday]),
-        start_block: block,
-        span: Math.max(1, c.span),
-        label: c.label,
-        source: "autocomplete",
-      });
+    try {
+      for (const it of items) {
+        await api.saveEvent({
+          date: it.date,
+          start_block: it.start_block,
+          span: it.span,
+          label: it.label,
+          tags: it.tags,
+          source: "autocomplete",
+        });
+      }
+    } finally {
+      await reload();
     }
-    await reload();
     focusBoard();
   };
 
@@ -1266,9 +1263,14 @@ export default function App() {
             </span>
           </Button>
 
-          <Button variant="accent" onClick={applyDayTemplate}>
+          <Button
+            variant="accent"
+            className="tip"
+            data-tip="평소 패턴이나 지난주 기록으로 빈 칸 채우기"
+            onClick={() => setFillOpen(true)}
+          >
             <span className="btn-icon-text">
-              <SparklesIcon /> 하루 템플릿
+              <SparklesIcon /> 채우기
             </span>
           </Button>
         </div>
@@ -1338,6 +1340,19 @@ export default function App() {
         />
       )}
 
+      {fillOpen && (
+        <FillDialog
+          weekStart={weekStart}
+          days={days}
+          selectedCol={selected.col}
+          events={events}
+          onClose={() => {
+            setFillOpen(false);
+            focusBoard();
+          }}
+          onApply={applyFill}
+        />
+      )}
       {nlOpen && (
         <NlInput
           onClose={() => {

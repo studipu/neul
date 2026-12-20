@@ -27,6 +27,9 @@
 npm install
 npm run tauri dev     # 개발 모드 (창 실행)
 npm run tauri build   # 배포용 번들 (.app/.dmg)
+npm test              # 프론트 테스트 (vitest, 컴포넌트는 jsdom)
+npm run check:commands  # Tauri 커맨드 권한 정합성
+(cd src-tauri && cargo test)  # Rust 테스트
 ```
 
 프론트만 빠르게 보려면 `npm run dev` (Tauri 커맨드는 동작 안 함).
@@ -96,7 +99,9 @@ ollama pull qwen3:4b      # 기본 모델(약 2.5GB). 설정에서 다른 모델
 | `Ctrl+C/X/V` | 복사·잘라내기·붙여넣기 |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | 되돌리기 / 다시 실행 |
 
-상단 **하루 템플릿 적용** 버튼은 선택한 요일의 빈 칸을 평소 패턴으로 한 번에 채운다(§5.4).
+상단 **채우기** 버튼은 빈 칸을 한 번에 채운다(§5.4). 가져올 곳은 **평소 패턴**(요일별 추천) 또는
+**지난주 그대로**, 범위는 **선택한 요일** 또는 **이번 주 전체**. 후보를 미리 보여 주고 체크한 것만 저장하며,
+기존 일정과 겹치는 후보는 고를 수 없다. 한 번 채운 것은 Ctrl+Z 한 번으로 취소된다.
 
 ## 구조 (설계문서 대응)
 

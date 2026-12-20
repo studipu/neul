@@ -1,0 +1,46 @@
+/* 채우기 창. 기본 틀은 settings-panel, 후보 줄은 nl-cand 를 재사용한다. */
+
+.fill-panel {
+  width: 560px;
+}
+.fill-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.fill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 46vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fill-item {
+  cursor: pointer;
+}
+.fill-item--off {
+  cursor: default;
+  opacity: 0.55;
+}
+.fill-origin {
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+  white-space: nowrap;
+}
+.fill-why {
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+  margin-top: 2px;
+}
+.fill-muted {
+  font-size: var(--ds-font-sm);
+  color: var(--ds-muted);
+  line-height: 1.5;
+}
+.fill-panel:focus {
+  outline: none;
+}
