@@ -28,15 +28,35 @@ npm run tauri build   # 배포용 번들 (.app/.dmg)
 
 프론트만 빠르게 보려면 `npm run dev` (Tauri 커맨드는 동작 안 함).
 
-DB 파일은 OS 앱 데이터 디렉터리의 `schedule.db`에 생성된다
-(macOS: `~/Library/Application Support/com.seungu.scheduleagent/`).
+### 데이터·백업·로그 위치 (macOS)
 
-### DB 마이그레이션 (30분 → 15분)
+| 무엇 | 위치 |
+|------|------|
+| DB | `~/Library/Application Support/com.seungu.scheduleagent/schedule.db` |
+| 백업 | 같은 폴더의 `backups/` — 일일 백업 `schedule-YYYYMMDD.db`(최근 14일 + 달마다 1개, 12개월), 업데이트 전 백업 `schedule.vN-backup-…db`(지우지 않음) |
+| 로그 | `~/Library/Logs/com.seungu.scheduleagent/app.log` (5MB × 3, 일정 내용은 남기지 않음) |
 
-`meta.schema_version`으로 관리한다. v1(30분 블록) DB를 처음 열면 **같은 폴더에
-`schedule.v1-backup-YYYYMMDD-HHMMSS.db` 백업을 만든 뒤**, 한 트랜잭션에서
-`start_block`·`span`을 ×2 하고 v2로 표시한다. 백업이 실패하면 아무것도 바꾸지 않는다.
-한 번만 실행된다(이미 v2면 건너뜀).
+개발 빌드에서는 `SCHEDULE_AGENT_DATA_DIR=/다른/폴더 npm run tauri dev`로 실제 데이터 대신
+다른 폴더를 쓸 수 있다(복구 화면 시험 등). 배포 빌드는 이 값을 무시한다.
+
+### DB 마이그레이션·복구
+
+`meta.schema_version`으로 관리하고 단계는 `db.rs`의 `MIGRATIONS` 목록에 있다
+(v2: 30분 → 15분 블록 ×2, v3: `events.important` 정식화). 낡은 DB를 열면 **`backups/`에
+백업을 만든 뒤** 단계마다 한 트랜잭션으로 올리고, 앞뒤로 `PRAGMA quick_check`를 한다.
+백업이 실패하면 아무것도 바꾸지 않는다.
+
+- 앱보다 새로운 버전의 DB(앱을 예전 버전으로 되돌린 경우)는 **아무것도 쓰지 않고** 거절한다.
+- DB를 열지 못하면 앱은 꺼지지 않고 **복구 화면**을 띄운다: 원인, 백업 목록, 확인 후 복원
+  (지금 파일은 `schedule.broken-…db`로 옮겨 둠), 데이터·로그 폴더 열기, 다시 시도.
+- 앱은 한 번에 하나만 실행된다(두 번째 실행은 기존 창을 앞으로).
+
+### 보안
+
+- 배포 빌드에 CSP를 적용한다(자체 스크립트만, 원격 리소스 없음).
+- 창마다 부를 수 있는 커맨드를 나눈다(`src-tauri/capabilities/main.json`, `widget.json`).
+  커맨드를 추가하면 `src-tauri/build.rs` 목록과 해당 창의 capability에 함께 넣고
+  `npm run check:commands`로 확인한다.
 
 ### 로컬 LLM 자연어 입력 (선택)
 
@@ -78,6 +98,7 @@ ollama pull qwen3:4b      # 기본 모델(약 2.5GB). 설정에서 다른 모델
 src/                      React 프론트
   App.tsx                 주간 그리드 + 키맵 + 고스트 UX (§5, §8.1)
   NlInput.tsx             자연어 입력 모달 — 후보 확인 후 저장 (§10)
+  Recovery.tsx            DB를 열 수 없을 때의 복구 화면
   LlmSettingsSection.tsx  설정 > 로컬 LLM (사용 여부·모델·주소·시간 제한)
   lib/api.ts              Tauri 커맨드 래퍼
   lib/time.ts             15분 블록 시간 모델 (§4, time.rs 와 같은 값)
@@ -86,7 +107,8 @@ src/                      React 프론트
 src-tauri/src/
   time.rs                 15분 블록 상수·변환 (§4)
   models.rs               데이터 모델 / DTO (§7)
-  db.rs                   SQLite 스키마·마이그레이션(백업 포함)·정규화·통계 캐시 (§7)
+  db.rs                   SQLite 스키마·마이그레이션 목록·백업/복원·정규화·통계 캐시 (§7)
+  recovery.rs             시작 상태·복구 화면 커맨드 (백업 목록·복원·폴더 열기)
   engine.rs               패턴 엔진: 최근성 가중 점수 (§6)
   llm.rs                  LLM 레이어: Ollama 클라이언트·프롬프트·응답 파서/검증 (§2.2, §10)
   commands.rs             Tauri 커맨드 (경계면)
@@ -103,7 +125,7 @@ src-tauri/src/
 
 ## 알려진 한계 / 다음 단계
 
-- 배포(여러 사용자용) 설계와 실행 계획: `docs/배포-설계.md`.
+- 배포(여러 사용자용) 설계와 실행 계획: `docs/배포-설계.md`. R0 중 식별자 확정·서명·자동 업데이트가 남았다.
 - 줌(15분/30분/60분) 토글, 색/카테고리 체계, 신뢰도 노출 방식 튜닝은 미구현(설계문서 §12).
 - 패턴 엔진은 시작 블록이 정확히 같은 기록만 본다. 15분 단위로 시작 시각이 흔들리는 일정은 후보가 흩어질 수 있다.
 - 자연어 입력: 소형 모델이라 날짜("오늘 밤")·없는 일정("고마워")을 틀릴 수 있어 반드시 확인 후 저장한다. 되돌리기는 저장한 일정이 한 주 안에 있을 때만 기록된다.
