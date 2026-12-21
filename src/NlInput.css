@@ -29,6 +29,20 @@
   background: var(--ds-muted);
 }
 
+.nl-recheck {
+  padding: 2px 8px;
+  border: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius);
+  background: transparent;
+  color: var(--ds-text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nl-recheck:hover {
+  background: var(--ds-surface-hover);
+}
+
 .nl-text {
   width: 100%;
   box-sizing: border-box;

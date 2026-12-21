@@ -864,21 +864,27 @@ export default function App() {
   };
 
   // ── 자연어 입력 저장 전후 ──────────────────────────────────────
-  // 저장할 일정이 모두 한 주에 있으면 그 주의 현재 상태를 되돌리기 스택에 쌓는다
-  // (여러 주에 걸치면 스냅샷 하나로 되돌릴 수 없어 기록하지 않는다).
+  // 저장할 일정이 걸친 주마다 지금 상태를 떠 두고, 저장에 성공하면 되돌리기에 쌓는다.
+  // 여러 주에 걸치면 되돌리기 한 번에 한 주씩(뒤쪽 주부터) 취소된다.
+  const nlSnaps = useRef<Snapshot[]>([]);
+  const nlDraft = useRef("");
   const beforeNlSave = async (dates: string[]) => {
-    const weeks = new Set(dates.map((d) => toISO(mondayOf(fromISO(d)))));
-    if (weeks.size !== 1) return;
-    const [week] = weeks;
-    const evs =
-      week === snapRef.current.week ? snapRef.current.events : await api.getWeek(week);
-    setUndoStack((s) => [...s.slice(-49), { week, events: evs }]);
-    setRedoStack([]);
+    const weeks = [...new Set(dates.map((d) => toISO(mondayOf(fromISO(d)))))].sort();
+    nlSnaps.current = await Promise.all(
+      weeks.map(async (week) => ({
+        week,
+        events: week === snapRef.current.week ? snapRef.current.events : await api.getWeek(week),
+      }))
+    );
   };
 
   // 저장 후: 첫 일정이 있는 주로 이동(같은 주면 다시 읽기)하고 그 칸을 선택한다.
   const afterNlSave = async (saved: EventDto[]) => {
     setNlOpen(false);
+    nlDraft.current = "";
+    const snaps = nlSnaps.current;
+    setUndoStack((s) => [...s, ...snaps].slice(-50));
+    setRedoStack([]);
     const first = [...saved].sort((a, b) =>
       a.date === b.date ? a.start_block - b.start_block : a.date < b.date ? -1 : 1
     )[0];
@@ -1814,6 +1820,8 @@ export default function App() {
       )}
       {nlOpen && (
         <NlInput
+          draft={nlDraft.current}
+          onDraft={(t) => (nlDraft.current = t)}
           onClose={() => {
             setNlOpen(false);
             focusBoard();
