@@ -2988,6 +2988,7 @@ dependencies = [
  "chrono",
  "keyring",
  "log",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",

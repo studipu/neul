@@ -9,6 +9,7 @@ mod models;
 mod ollama;
 mod recovery;
 mod time;
+mod when;
 
 use commands::AppState;
 use recovery::{AppPaths, StartupState};

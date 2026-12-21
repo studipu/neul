@@ -23,6 +23,8 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 log = "0.4"
+# 자연어 문장의 날짜·시각 말을 숫자로 바꾸는 데 쓴다(when.rs).
+regex = "1"
 # HTTP 클라이언트. 로컬 Ollama(http, loopback 만 허용)와 구글 캘린더 연동(https, 선택 기능)에 쓴다.
 ureq = { version = "2", default-features = false, features = ["json", "tls"] }
 # 구글 캘린더 연동: OAuth PKCE(sha2·base64), 토큰은 macOS 키체인에(keyring).
