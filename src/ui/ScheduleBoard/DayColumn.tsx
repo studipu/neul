@@ -1,4 +1,4 @@
-import type { MouseEvent as ReactMouseEvent } from "react";
+import { useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { EventBlock } from "../EventBlock/EventBlock";
 import { GhostSuggestion } from "../GhostSuggestion/GhostSuggestion";
 import type {
@@ -104,6 +104,11 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
     onEditCancel,
     onEditSplit,
   } = props;
+
+  // Enter/Escape already decided what happens to the text. Closing the editor
+  // unmounts a focused input, which also fires blur — without this flag that
+  // blur would save a cancelled entry (or save a committed one twice).
+  const settled = useRef(false);
 
   // Selection highlight range for this column: explicit range, else the single
   // active cell when it lives here.
@@ -266,14 +271,22 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           autoFocus
           value={editing.value}
           style={{ top: top(editing.block) + 1, height: Math.max(12, len(editing.span) - 2) }}
-          onChange={(e) => onEditChange(e.currentTarget.value)}
+          onFocus={() => {
+            settled.current = false;
+          }}
+          onChange={(e) => {
+            settled.current = false;
+            onEditChange(e.currentTarget.value);
+          }}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === "Enter") {
               e.preventDefault();
+              settled.current = true;
               onEditCommit();
             } else if (e.key === "Escape") {
               e.preventDefault();
+              settled.current = true;
               onEditCancel();
             } else if (
               e.key === "Backspace" &&
@@ -286,7 +299,9 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
               onEditSplit();
             }
           }}
-          onBlur={onEditCommit}
+          onBlur={() => {
+            if (!settled.current) onEditCommit();
+          }}
         />
       )}
     </div>
