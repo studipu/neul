@@ -15,7 +15,8 @@ html.is-widget #root {
   --w-hairline: rgba(255, 255, 255, 0.07);
   --w-now: rgba(124, 156, 245, 0.16);
   --w-sheen: rgba(255, 255, 255, 0.12);
-  --w-tint: rgba(16, 19, 32, 0.4); /* vibrancy 위 다크 틴트 */
+  /* 밝은 배경화면 위에서도 흐린 글자가 읽히는 농도 */
+  --w-tint: rgba(16, 19, 32, 0.78);
 }
 :root[data-theme="light"] {
   --w-glass: rgba(255, 255, 255, 0.72);
@@ -23,7 +24,7 @@ html.is-widget #root {
   --w-hairline: rgba(20, 24, 40, 0.06);
   --w-now: rgba(79, 86, 214, 0.12);
   --w-sheen: rgba(255, 255, 255, 0.7);
-  --w-tint: rgba(255, 255, 255, 0.5); /* vibrancy 위 라이트 틴트 */
+  --w-tint: rgba(255, 255, 255, 0.78);
 }
 
 .widget {
@@ -157,7 +158,7 @@ html.is-widget #root {
   font-weight: 700;
 }
 .w-item__end {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ds-muted);
 }
 
@@ -188,7 +189,7 @@ html.is-widget #root {
 
 /* 상태: 지난 일정은 흐리게, 진행 중은 강조 */
 .w-item--past {
-  opacity: 0.45;
+  opacity: 0.6;
 }
 .w-item--now {
   background: var(--w-now);
