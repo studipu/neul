@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { EventDto } from "./types";
 import { byDate, inMonth, monthGrid } from "./lib/month";
 import { blockToTime, formatDuration, toISO, WEEKDAY_LABELS } from "./lib/time";
+import { StarIcon } from "./icons";
 import "./MonthView.css";
 
 export interface MonthViewProps {
@@ -109,10 +110,12 @@ export function MonthView({
                       style={{ background: e.color ?? "var(--ds-event-default)" }}
                     />
                     <span className="month__time">{blockToTime(e.start_block)}</span>
-                    <span className="month__label">
-                      {e.important && "⭐"}
-                      {e.label}
-                    </span>
+                    {e.important && (
+                      <span className="month__star">
+                        <StarIcon filled size={11} />
+                      </span>
+                    )}
+                    <span className="month__label">{e.label}</span>
                   </span>
                 ))}
                 {more > 0 && <span className="month__more">+{more}개</span>}

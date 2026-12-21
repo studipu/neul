@@ -9,7 +9,8 @@
   cursor: pointer;
   background: var(--ds-event-color, var(--ds-event-default));
   color: var(--ds-event-ink);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  /* 맞닿은 같은 색 일정이 한 덩어리로 보이지 않게 아래를 바탕색으로 끊는다 */
+  box-shadow: inset 0 -1px 0 var(--ds-bg);
   /* Text alignment is token-driven; default is centered on both axes.
      --ds-event-vert: flex value for vertical placement (flex-start/center/flex-end).
      --ds-event-text-align: left/center/right for horizontal. */
@@ -24,13 +25,13 @@
 :root[data-theme="light"] .ds-event {
   background: color-mix(
     in srgb,
-    var(--ds-event-color, var(--ds-event-default)) 16%,
+    var(--ds-event-color, var(--ds-event-default)) 24%,
     #ffffff
   );
   color: var(--ds-text);
   /* 좌측 컬러 바 제거 — 미세한 테두리만 유지 */
   box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--ds-event-color, var(--ds-event-default)) 26%, #ffffff);
+    color-mix(in srgb, var(--ds-event-color, var(--ds-event-default)) 50%, #ffffff);
 }
 /* 중요 표시 별 — 우상단 배지 */
 .ds-event__star {
@@ -48,6 +49,8 @@
   font-size: var(--ds-font-xs);
   font-weight: 600;
   line-height: 1.2;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;

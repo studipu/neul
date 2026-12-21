@@ -28,7 +28,7 @@ export function StartupSettingsSection() {
   };
 
   return (
-    <section className="settings-section">
+    <section className="settings-section settings-section--llm">
       <div className="settings-title">시작</div>
       <label className="llm-toggle">
         <input

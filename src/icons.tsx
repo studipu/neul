@@ -31,10 +31,12 @@ export const ChevronRight = () => (
   </Icon>
 );
 
-export const GearIcon = () => (
+/** 설정 — 조절 막대. 톱니는 16px에서 해(테마) 아이콘과 구분되지 않는다. */
+export const SettingsIcon = () => (
   <Icon>
-    <circle cx="12" cy="12" r="3.2" />
-    <path d="M12 2.4v3M12 18.6v3M3.6 7l2.6 1.5M17.8 15.5l2.6 1.5M3.6 17l2.6-1.5M17.8 8.5l2.6-1.5" />
+    <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
+    <circle cx="16" cy="7" r="2.6" />
+    <circle cx="8" cy="17" r="2.6" />
   </Icon>
 );
 

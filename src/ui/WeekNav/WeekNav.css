@@ -39,7 +39,9 @@
 }
 
 .ds-weeknav__label {
-  font-size: var(--ds-font-sm);
-  color: var(--ds-muted);
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ds-text);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }

@@ -92,9 +92,10 @@
 .seg-btn:hover {
   background: var(--ds-surface-hover);
 }
+/* 고른 값은 옅게 — 꽉 찬 강조색은 주요 동작 버튼에만 쓴다 */
 .seg-btn.on {
-  background: var(--ds-accent);
-  color: var(--ds-accent-ink);
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
   font-weight: 600;
 }
 

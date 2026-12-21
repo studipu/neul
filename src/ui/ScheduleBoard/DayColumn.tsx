@@ -269,7 +269,10 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
       {/* selection ring (single cell or multi-block range) */}
       {range && !editing && (
         <div
-          className="ds-selection"
+          className={
+            "ds-selection" +
+            (cellAt(col, range.start) ? " ds-selection--on-event" : "")
+          }
           style={{
             top: top(range.start),
             height: len(range.end - range.start + 1),

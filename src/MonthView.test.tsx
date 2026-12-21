@@ -38,7 +38,8 @@ describe("MonthView", () => {
     );
     expect(screen.getAllByRole("gridcell")).toHaveLength(35);
     const mon = screen.getByRole("gridcell", { name: /12월 21일, 일정 2개, 2시간/ });
-    expect(mon.textContent).toContain("09:00⭐팀 회의");
+    expect(mon.textContent).toContain("09:00팀 회의");
+    expect(mon.querySelectorAll(".month__star")).toHaveLength(1);
     expect(mon.textContent).toContain("12:00점심");
     const tue = screen.getByRole("gridcell", { name: /12월 22일, 일정 5개/ });
     expect(tue.textContent).toContain("+1개");

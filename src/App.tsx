@@ -54,7 +54,7 @@ import {
   ChatSparkIcon,
   ChevronLeft,
   ChevronRight,
-  GearIcon,
+  SettingsIcon,
   MemoIcon,
   MoonIcon,
   SparklesIcon,
@@ -1449,7 +1449,7 @@ export default function App() {
     isToday: toISO(d) === todayISO,
   }));
 
-  // 헤더 아래 메모 행 — 토글이 켜져 있으면 요일마다 3줄 메모 셀.
+  // 헤더 아래 메모 행 — 토글이 켜져 있으면 요일마다 메모 셀(1~3줄).
   const noteCells = showNotes
     ? days.map((d) => {
         const iso = toISO(d);
@@ -1477,7 +1477,6 @@ export default function App() {
             />
           }
           title="늘"
-          tag="쓸수록 똑똑해지는 로컬 그리드"
         />
         <WeekNav
           label={
@@ -1594,7 +1593,7 @@ export default function App() {
             onClick={() => setSettingsOpen(true)}
             aria-label="설정"
           >
-            <GearIcon />
+            <SettingsIcon />
           </Button>
 
           <span className="topbar__divider" aria-hidden="true" />
@@ -1782,7 +1781,7 @@ export default function App() {
   );
 }
 
-// ── 요일 메모 셀(헤더 아래, 3줄 인라인 에디터) ────────────────
+// ── 요일 메모 셀(헤더 아래, 내용만큼 1~3줄로 늘어나는 인라인 에디터) ──
 function DayNoteCell({
   initial,
   onSave,
@@ -1795,10 +1794,24 @@ function DayNoteCell({
   useEffect(() => {
     setText(initial);
   }, [initial]);
+  // 내용 높이에 맞춘다(최대 3줄은 CSS max-height). 열 폭이 바뀌면 다시 잰다.
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.height = "";
+      if (el.value) el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [text]);
   return (
     <textarea
+      ref={ref}
       className="daynote-cell"
-      rows={3}
+      rows={1}
       value={text}
       placeholder="중요 사항…"
       onChange={(e) => setText(e.currentTarget.value)}

@@ -50,8 +50,14 @@
   font-size: var(--ds-font-sm);
 }
 .ds-day-head__sub {
-  font-size: var(--ds-font-xs);
+  font-size: var(--ds-font-sm);
   color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ds-day-head--today .ds-day-head__label,
+.ds-day-head--today .ds-day-head__sub {
+  color: var(--ds-accent);
+  font-weight: 700;
 }
 /* right-side action (memo button) floats top-right of the header cell */
 .ds-day-head__action {
@@ -169,7 +175,11 @@
   border-radius: var(--ds-radius-sm);
   pointer-events: none;
   z-index: 4;
-  box-shadow: 0 0 0 2px rgba(124, 156, 245, 0.15);
+  box-shadow: 0 0 0 2px var(--ds-accent-soft);
+}
+/* 강조색과 같은 색 일정 위에서도 테두리가 보이도록 안쪽을 바탕색으로 띄운다 */
+.ds-selection--on-event {
+  box-shadow: 0 0 0 2px var(--ds-accent-soft), inset 0 0 0 2px var(--ds-bg);
 }
 
 /* inline editor */

@@ -76,7 +76,7 @@
   color: var(--ds-accent-ink);
 }
 .month__total {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ds-muted);
   white-space: nowrap;
 }
@@ -110,8 +110,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.month__star {
+  display: inline-flex;
+  flex: none;
+  color: #f6b73c;
+}
 .month__more {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ds-muted);
   padding-left: 8px;
 }
