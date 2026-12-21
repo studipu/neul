@@ -51,6 +51,8 @@ export interface DayColumnProps<E extends ScheduleEntry = ScheduleEntry> {
   dragPreview?: { block: number; span: number; label: string; copy: boolean };
   /** Id of the event currently being dragged (dimmed at its origin). */
   draggingId?: string;
+  /** Current time in blocks (may be fractional); draws the now line. */
+  nowBlock?: number;
   /** Copy/cut marquee range for this column. */
   marquee?: { start: number; end: number; cut: boolean };
   ghost?: GhostState;
@@ -96,6 +98,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
     onEventResizeStart,
     dragPreview,
     draggingId,
+    nowBlock,
     marquee,
     ghost,
     editing,
@@ -155,6 +158,12 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
         />
       ))}
 
+      {/* now line goes under the events so it never strikes through a label;
+         the dot at the column edge stays on top. */}
+      {nowBlock !== undefined && (
+        <div className="ds-now" style={{ top: top(nowBlock) }} aria-hidden="true" />
+      )}
+
       {/* confirmed events */}
       {starts.map((ev) => (
         <EventBlock
@@ -211,6 +220,10 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
             />
           ))
         )}
+
+      {nowBlock !== undefined && (
+        <div className="ds-now-dot" style={{ top: top(nowBlock) }} aria-hidden="true" />
+      )}
 
       {/* ghost preview */}
       {ghost && (

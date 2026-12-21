@@ -4,7 +4,8 @@
   right: 3px;
   border-radius: var(--ds-radius);
   border: 1px dashed var(--ds-ghost);
-  background: var(--ds-accent-faint);
+  /* opaque base so grid lines and the now line do not cross the label */
+  background: linear-gradient(var(--ds-accent-faint), var(--ds-accent-faint)) var(--ds-bg);
   padding: 2px 6px;
   overflow: hidden;
   display: flex;
@@ -16,14 +17,13 @@
 .ds-ghost__label {
   font-size: var(--ds-font-xs);
   color: var(--ds-ghost);
-  font-style: italic;
   line-height: 1.2;
 }
 .ds-ghost__meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ds-ghost);
 }
 .ds-ghost__dots .ds-ghost__dot {

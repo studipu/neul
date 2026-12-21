@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import * as api from "./lib/api";
 import type { Categorized, CategoryDto, EventDto, SuggestionResult } from "./types";
@@ -12,10 +12,12 @@ import {
   fromISO,
   isHourStart,
   mondayOf,
+  nowBlock,
   timeToBlock,
   toISO,
   WEEKDAY_LABELS,
   weekDates,
+  weekdayIndex,
 } from "./lib/time";
 import {
   Brand,
@@ -205,7 +207,13 @@ export default function App() {
   const [showNotes, setShowNotes] = useState<boolean>(
     () => localStorage.getItem("showNotes") !== "false"
   );
-  const [selected, setSelected] = useState<Selected>({ col: 0, block: timeToBlock(9) });
+  // 시작할 때는 오늘의 지금 칸을 고른다(보이는 시간대 밖이면 가까운 끝).
+  const [selected, setSelected] = useState<Selected>(() => {
+    const d = new Date();
+    const step = unitOf(loadUnitMinutes()).blocks;
+    const b = Math.min(DAY_RANGE[1], Math.max(DAY_RANGE[0], nowBlock(d)));
+    return { col: weekdayIndex(d), block: snapToRow(b, DAY_RANGE[0], step) };
+  });
   // 다중 선택의 고정 끝점(블록). null이면 단일 선택(헤드 = selected.block).
   const [anchor, setAnchor] = useState<number | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -310,7 +318,23 @@ export default function App() {
   );
 
   const days = useMemo(() => weekDates(weekStart), [weekStart]);
-  const todayISO = toISO(new Date());
+  // 현재 시각 표시선. 자정을 넘기면 오늘 열도 함께 바뀐다.
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setClock(new Date()), 20_000);
+    return () => clearInterval(t);
+  }, []);
+  const todayISO = toISO(clock);
+  const clockBlock = (clock.getHours() * 60 + clock.getMinutes()) / BLOCK_MINUTES;
+  const todayCol = days.findIndex((d) => toISO(d) === todayISO);
+  const now =
+    todayCol >= 0 && clockBlock >= rangeStart && clockBlock <= viewEnd + 1
+      ? {
+          col: todayCol,
+          block: clockBlock,
+          label: `${String(clock.getHours()).padStart(2, "0")}:${String(clock.getMinutes()).padStart(2, "0")}`,
+        }
+      : undefined;
 
   // ── 주 데이터 로드 ──────────────────────────────────────────
   const reload = useCallback(async () => {
@@ -500,6 +524,37 @@ export default function App() {
   // ── 동작들 ────────────────────────────────────────────────
   const focusBoard = () => boardRef.current?.focus();
 
+  // ── 스크롤 ────────────────────────────────────────────────
+  // 블록이 보드 위쪽 1/3쯤 오도록 맞춘다(화면을 열 때, "오늘").
+  const scrollToBlock = (block: number) => {
+    const el = boardRef.current;
+    if (!el) return;
+    el.scrollTop = ((block - rangeStart) / u) * rowUnit.rowHeight - el.clientHeight / 3;
+  };
+  useLayoutEffect(() => {
+    if (view !== "week") return;
+    scrollToBlock(selected.block);
+    // 지금 칸이 선택된 채로 열리므로 클릭 없이 바로 키를 받을 수 있게 한다.
+    boardRef.current?.focus({ preventScroll: true });
+    // 주간 화면이 열릴 때만 — 이후의 스크롤은 사용자 것이다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
+
+  // 키보드로 옮긴 선택이 화면 밖이면 보일 만큼만 따라간다. 마우스 선택은 이미
+  // 보이는 칸이므로 움직이지 않는다.
+  const keyNavRef = useRef(false);
+  useLayoutEffect(() => {
+    const el = boardRef.current;
+    if (!keyNavRef.current || !el) return;
+    keyNavRef.current = false;
+    const head = el.querySelector<HTMLElement>(".ds-grid-top")?.offsetHeight ?? 0;
+    const y = ((selRow - rangeStart) / u) * rowUnit.rowHeight;
+    const room = el.clientHeight - head - rowUnit.rowHeight;
+    if (y < el.scrollTop) el.scrollTop = y;
+    else if (y > el.scrollTop + room) el.scrollTop = y - room;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
+
   // ── 되돌리기 / 다시 실행 ────────────────────────────────────
   // 무언가 바꾸기 "직전"에 부른다. 새 동작이 생기면 다시 실행 스택은 버린다.
   const pushUndo = useCallback(() => {
@@ -576,6 +631,7 @@ export default function App() {
   // 드래그 선택: 누른 칸이 시작점(anchor), 끌고 간 칸이 헤드. 같은 열 안에서만.
   const beginDrag = (col: number, block: number) => {
     draggingRef.current = true;
+    keyNavRef.current = false;
     dragColRef.current = col;
     setAnchor(block);
     setSelected({ col, block });
@@ -1156,6 +1212,7 @@ export default function App() {
   const onBoardKey = (e: React.KeyboardEvent) => {
     if (editing) return; // 입력 중엔 에디터가 처리
     const k = e.key;
+    keyNavRef.current = true;
 
     // 되돌리기 / 다시 실행 + 엑셀식 복사/잘라내기/붙여넣기.
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
@@ -1393,11 +1450,14 @@ export default function App() {
               ? setMonth((m) => addMonths(m, -1))
               : setWeekStart((w) => addDays(w, -7))
           }
-          onToday={() =>
-            view === "month"
-              ? setMonth(firstOfMonth(new Date()))
-              : setWeekStart(mondayOf(new Date()))
-          }
+          onToday={() => {
+            if (view === "month") {
+              setMonth(firstOfMonth(new Date()));
+              return;
+            }
+            setWeekStart(mondayOf(new Date()));
+            scrollToBlock(nowBlock(new Date()));
+          }}
           onNext={() =>
             view === "month"
               ? setMonth((m) => addMonths(m, 1))
@@ -1563,6 +1623,7 @@ export default function App() {
           onEventResizeStart={(col, ev, edge) => beginResize(col, ev, edge)}
           dragPreview={dragPreview}
           marquee={marquee}
+          now={now}
           ghost={ghost}
           editing={editing}
           onEditChange={(v) => setEditing((ed) => (ed ? { ...ed, value: v } : ed))}

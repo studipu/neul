@@ -75,6 +75,8 @@ export interface ScheduleBoardProps<E extends ScheduleEntry = ScheduleEntry> {
   ) => void;
   /** Live drop preview while an event block is being dragged (or resized). */
   dragPreview?: DragPreview;
+  /** Current time marker. `block` may be fractional. Omit when out of view. */
+  now?: { col: number; block: number; label: string };
   /** Excel-style copy/cut marquee over the source range. */
   marquee?: Marquee;
 
@@ -118,6 +120,7 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
   onEventMouseDown,
   onEventResizeStart,
   dragPreview,
+  now,
   marquee,
   ghost,
   editing,
@@ -129,8 +132,12 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
   onKeyDown,
 }: ScheduleBoardProps<E>) {
   const gridCols = {
-    gridTemplateColumns: `60px repeat(${columns.length}, minmax(96px, 1fr))`,
+    gridTemplateColumns: `56px repeat(${columns.length}, minmax(92px, 1fr))`,
   };
+
+  // An hour label closer than one text line to the now label would collide with it.
+  const nearNow = (b: number) =>
+    !!now && (Math.abs(b - now.block) / unit) * rowHeight < 14;
 
   return (
     <div
@@ -143,6 +150,8 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
       ref={boardRef}
       onKeyDown={onKeyDown}
     >
+      {/* labels and notes stay in view while the body scrolls */}
+      <div className="ds-grid-top">
       {/* header row: column labels */}
       <div className="ds-grid-head" style={gridCols}>
         <div className="ds-time-col-head" />
@@ -176,13 +185,14 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
           ))}
         </div>
       )}
+      </div>
 
       {/* body */}
       <div className="ds-grid-body" style={gridCols}>
         {/* time gutter */}
         <div className="ds-time-col" style={{ height: visibleBlocks.length * rowHeight }}>
           {visibleBlocks.map((b) =>
-            isHourStart(b) ? (
+            isHourStart(b) && !nearNow(b) ? (
               <div
                 key={b}
                 className="ds-time-label"
@@ -191,6 +201,14 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
                 {formatTime(b)}
               </div>
             ) : null
+          )}
+          {now && (
+            <div
+              className="ds-time-label ds-time-label--now"
+              style={{ top: ((now.block - rangeStart) / unit) * rowHeight }}
+            >
+              {now.label}
+            </div>
           )}
         </div>
 
@@ -239,6 +257,7 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
                 dragPreview && dragPreview.col === col ? dragPreview : undefined
               }
               draggingId={dragPreview?.id}
+              nowBlock={now && now.col === col ? now.block : undefined}
               marquee={marquee && marquee.col === col ? marquee : undefined}
               ghost={ghost && ghost.col === col ? ghost : undefined}
               editing={editing}
