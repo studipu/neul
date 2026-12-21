@@ -1,7 +1,7 @@
 /* 자연어 입력 모달 + 설정의 로컬 LLM 섹션. 디자인 토큰으로 라이트/다크 대응. */
 
 .nl-panel {
-  width: 520px;
+  width: 560px;
 }
 
 .nl-status {
@@ -127,40 +127,84 @@
   margin-bottom: 8px;
 }
 .nl-cand {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 8px 10px;
+  padding: 5px 10px;
   border: 1px solid var(--ds-line);
   border-radius: var(--ds-radius);
   margin-bottom: 6px;
-  cursor: pointer;
   background: var(--ds-panel-2);
 }
-.nl-cand input {
-  margin-top: 2px;
+.nl-cand input[type="checkbox"] {
+  margin: 0 4px 0 0;
+  flex: none;
 }
 .nl-cand--bad {
-  cursor: default;
   border-color: color-mix(in srgb, #e5534b 45%, var(--ds-line));
-  background: color-mix(in srgb, #e5534b 7%, var(--ds-panel-2));
 }
-.nl-cand-body {
-  flex: 1;
-  min-width: 0;
+.nl-cand--off .nl-field {
+  color: var(--ds-muted);
 }
 .nl-cand-main {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 6px;
   font-size: var(--ds-font-sm);
   color: var(--ds-text);
 }
-.nl-cand-date {
+/* 고칠 수 있다는 것이 보이도록 밑줄을 둔다 */
+.nl-field {
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--ds-line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ds-text);
+  font: inherit;
+}
+.nl-field:hover {
+  background: var(--ds-surface-hover);
+}
+.nl-field:focus {
+  outline: none;
+  border-color: var(--ds-accent);
+  border-radius: var(--ds-radius);
+  background: var(--ds-bg);
+}
+.nl-field--date {
+  flex: none;
+  -webkit-appearance: none;
+  appearance: none;
+  font-size: var(--ds-font-xs);
+  cursor: pointer;
+}
+.nl-times {
+  flex: none;
+  color: var(--ds-muted);
+}
+.nl-field--time {
+  width: 52px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.nl-field--label {
+  flex: 1;
+  text-overflow: ellipsis;
+}
+.nl-cand-dur {
+  flex: none;
+  min-width: 44px;
+  text-align: right;
   color: var(--ds-muted);
   font-size: var(--ds-font-xs);
-  min-width: 64px;
 }
+.nl-cand-err {
+  margin: 3px 0 2px 24px;
+  font-size: var(--ds-font-xs);
+  color: var(--ds-danger);
+}
+
+/* 채우기 창의 후보 줄 */
 .nl-cand-time {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -168,21 +212,10 @@
 }
 .nl-cand-label {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.nl-cand-dur {
-  color: var(--ds-muted);
-  font-size: var(--ds-font-xs);
-}
-.nl-cand--bad .nl-cand-main {
-  opacity: 0.65;
-}
-.nl-cand-err {
-  margin-top: 3px;
-  font-size: var(--ds-font-xs);
-  color: #e5534b;
 }
 
 /* ── 설정 > 로컬 LLM ── */

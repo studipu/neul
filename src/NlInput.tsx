@@ -1,9 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import * as api from "./lib/api";
 import { combo, MOD } from "./lib/keys";
 import { trapTab } from "./lib/trapTab";
-import { formatDuration, fromISO, WEEKDAY_LABELS } from "./lib/time";
-import type { EventDto, LlmCandidate, LlmStatus } from "./types";
+import {
+  checkDrafts,
+  toDraft,
+  withEnd,
+  withStart,
+  type Busy,
+  type Draft,
+} from "./lib/cands";
+import { addDays, formatDuration, fromISO, toISO, WEEKDAY_LABELS, weekdayIndex } from "./lib/time";
+import type { EventDto, LlmStatus } from "./types";
 import "./NlInput.css";
 
 interface NlInputProps {
@@ -19,6 +28,146 @@ interface NlInputProps {
   onSaved: (saved: EventDto[]) => void;
 }
 
+/** 날짜 칸에서 고를 수 있는 날: 오늘부터 2주(모델에게 준 날짜 표와 같다). */
+const pickDays = () => Array.from({ length: 14 }, (_, i) => toISO(addDays(new Date(), i)));
+
+/** 겹침을 미리 보여 주기 위한 기존 일정. 못 읽어도 저장할 때 다시 검사하므로 넘어간다. */
+async function loadBusy(dates: string[]): Promise<Busy[]> {
+  const near = pickDays();
+  const far = [...new Set(dates)].filter((d) => !near.includes(d));
+  const parts = await Promise.all(
+    [[near[0], near[near.length - 1]], ...far.map((d) => [d, d])].map(([a, b]) =>
+      api.getRange(a, b).catch(() => [])
+    )
+  );
+  return parts.flat();
+}
+
+const dayLabel = (iso: string) => {
+  const d = fromISO(iso);
+  return `${d.getMonth() + 1}/${d.getDate()} (${WEEKDAY_LABELS[weekdayIndex(d)]})`;
+};
+
+/** 고칠 수 있는 글자. 다 치고 나서(Enter·포커스 이동) 반영하고, Esc 는 되돌린다. */
+function Field({
+  value,
+  onCommit,
+  ...rest
+}: {
+  value: string;
+  onCommit: (v: string) => void;
+  className: string;
+  "aria-label": string;
+  readOnly: boolean;
+}) {
+  const [text, setText] = useState<string | null>(null); // null = 고치는 중이 아님
+  const commit = () => {
+    if (text !== null && text !== value) onCommit(text);
+    setText(null);
+  };
+  return (
+    <input
+      {...rest}
+      type="text"
+      autoComplete="off"
+      spellCheck={false}
+      value={text ?? value}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setText(e.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") {
+          flushSync(commit);
+          e.currentTarget.select();
+        } else if (e.key === "Escape" && text !== null) {
+          e.stopPropagation(); // 창은 닫지 않는다
+          setText(null);
+        }
+      }}
+    />
+  );
+}
+
+function CandRow({
+  n,
+  cand: c,
+  problem,
+  locked,
+  onPatch,
+}: {
+  n: number;
+  cand: Draft;
+  problem: string | null;
+  locked: boolean;
+  onPatch: (f: (d: Draft) => Draft) => void;
+}) {
+  const days = pickDays();
+  if (c.date && !days.includes(c.date)) days.unshift(c.date);
+  const saves = c.on && !problem;
+  return (
+    <div className={"nl-cand" + (problem ? " nl-cand--bad" : "") + (c.on ? "" : " nl-cand--off")}>
+      <div className="nl-cand-main">
+        <input
+          type="checkbox"
+          aria-label={`${n}번째 후보 저장`}
+          checked={saves}
+          disabled={!!problem || locked}
+          onChange={(e) => {
+            const on = e.currentTarget.checked;
+            onPatch((d) => ({ ...d, on }));
+          }}
+        />
+        <select
+          className="nl-field nl-field--date"
+          aria-label={`${n}번째 날짜`}
+          value={c.date}
+          disabled={locked}
+          onChange={(e) => {
+            const date = e.currentTarget.value;
+            onPatch((d) => ({ ...d, date }));
+          }}
+        >
+          {!c.date && <option value="">날짜</option>}
+          {days.map((d) => (
+            <option key={d} value={d}>
+              {dayLabel(d)}
+            </option>
+          ))}
+        </select>
+        <span className="nl-times">
+          <Field
+            className="nl-field nl-field--time"
+            aria-label={`${n}번째 시작 시각`}
+            value={c.startText}
+            readOnly={locked}
+            onCommit={(v) => onPatch((d) => withStart(d, v))}
+          />
+          –
+          <Field
+            className="nl-field nl-field--time"
+            aria-label={`${n}번째 끝 시각`}
+            value={c.endText}
+            readOnly={locked}
+            onCommit={(v) => onPatch((d) => withEnd(d, v))}
+          />
+        </span>
+        <Field
+          className="nl-field nl-field--label"
+          aria-label={`${n}번째 이름`}
+          value={c.label}
+          readOnly={locked}
+          onCommit={(label) => onPatch((d) => ({ ...d, label }))}
+        />
+        <span className="nl-cand-dur">
+          {c.start !== null && c.end !== null && c.end > c.start && formatDuration(c.end - c.start)}
+        </span>
+      </div>
+      {problem && <div className="nl-cand-err">{problem}</div>}
+    </div>
+  );
+}
+
 type Phase = "idle" | "parsing" | "saving";
 
 /** 자연어 입력 모달.
@@ -28,8 +177,8 @@ export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave,
   const [text, setText] = useState(draft);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [cands, setCands] = useState<LlmCandidate[] | null>(null);
-  const [picked, setPicked] = useState<boolean[]>([]);
+  const [cands, setCands] = useState<Draft[] | null>(null);
+  const [busy, setBusy] = useState<Busy[]>([]); // 고를 수 있는 날짜들의 기존 일정
   const [status, setStatus] = useState<LlmStatus | null>(null);
   const [waited, setWaited] = useState(0); // 변환을 기다린 시간(초)
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -77,9 +226,12 @@ export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave,
     setCands(null);
     try {
       const res = await api.llmParse(text);
+      const drafts = res.map(toDraft);
+      const dates = [...pickDays(), ...drafts.map((d) => d.date).filter(Boolean)];
+      const have = await loadBusy(dates);
       if (id !== run.current) return;
-      setCands(res);
-      setPicked(res.map((c) => !c.error));
+      setBusy(have);
+      setCands(drafts);
     } catch (e) {
       if (id !== run.current) return;
       setError(String(e)); // 연결 실패·타임아웃·형식 오류 등 — 아무것도 저장되지 않음
@@ -95,9 +247,10 @@ export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave,
     taRef.current?.focus();
   };
 
-  const chosen = (cands ?? []).filter(
-    (c, i) => picked[i] && !c.error && c.start_block !== null && c.span !== null
-  );
+  const problems = useMemo(() => checkDrafts(cands ?? [], busy), [cands, busy]);
+  const chosen = (cands ?? []).filter((c, i) => c.on && !problems[i]);
+  const patch = (i: number, f: (d: Draft) => Draft) =>
+    setCands((cs) => cs && cs.map((c, j) => (j === i ? f(c) : c)));
 
   const save = async () => {
     if (!chosen.length || phase !== "idle") return;
@@ -108,9 +261,9 @@ export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave,
       const saved = await api.llmCommit(
         chosen.map((c) => ({
           date: c.date,
-          start_block: c.start_block!,
-          span: c.span!,
-          label: c.label,
+          start_block: c.start!,
+          span: c.end! - c.start!,
+          label: c.label.trim(),
         }))
       );
       onSaved(saved);
@@ -120,11 +273,11 @@ export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave,
     }
   };
 
+  // ⌘Enter 는 고치던 칸의 값을 먼저 반영하므로, 그 뒤의 최신 save 를 불러야 한다.
+  const latestSave = useRef(save);
+  latestSave.current = save;
+
   const disabled = status && !status.enabled;
-  const fmtDate = (iso: string, wd: number | null) => {
-    const d = fromISO(iso);
-    return `${d.getMonth() + 1}/${d.getDate()} (${WEEKDAY_LABELS[wd ?? 0]})`;
-  };
 
   return (
     <div className="settings-overlay" onMouseDown={() => phase === "idle" && onClose()}>
@@ -139,7 +292,7 @@ export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave,
           trapTab(e, panelRef.current);
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
-            save();
+            latestSave.current();
           }
         }}
       >
@@ -237,42 +390,20 @@ export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave,
         {cands && (
           <div className="nl-cands">
             <div className="nl-cands-title">
-              후보 {cands.length}개 — 확인한 것만 저장됩니다
+              후보 {cands.length}개 · 틀린 곳은 눌러서 고치세요
             </div>
             {cands.map((c, i) => (
-              <label
+              <CandRow
                 key={i}
-                className={"nl-cand" + (c.error ? " nl-cand--bad" : "")}
-              >
-                <input
-                  type="checkbox"
-                  checked={!!picked[i] && !c.error}
-                  disabled={!!c.error || phase !== "idle"}
-                  onChange={(e) => {
-                    const v = e.currentTarget.checked;
-                    setPicked((p) => p.map((x, j) => (j === i ? v : x)));
-                  }}
-                />
-                <div className="nl-cand-body">
-                  <div className="nl-cand-main">
-                    <span className="nl-cand-date">
-                      {c.weekday !== null ? fmtDate(c.date, c.weekday) : c.date}
-                    </span>
-                    <span className="nl-cand-time">
-                      {c.start}
-                      {c.end ? `–${c.end}` : ""}
-                    </span>
-                    <span className="nl-cand-label">{c.label || "(이름 없음)"}</span>
-                    {c.span !== null && (
-                      <span className="nl-cand-dur">{formatDuration(c.span)}</span>
-                    )}
-                  </div>
-                  {c.error && <div className="nl-cand-err">{c.error}</div>}
-                </div>
-              </label>
+                n={i + 1}
+                cand={c}
+                problem={problems[i]}
+                locked={phase !== "idle"}
+                onPatch={(f) => patch(i, f)}
+              />
             ))}
             <div className="nl-actions">
-              <span className="nl-hint">AI가 틀릴 수 있으니 시각을 확인하세요 · {combo(MOD, "Enter")} 저장</span>
+              <span className="nl-hint">체크한 것만 저장됩니다 · {combo(MOD, "Enter")} 저장</span>
               <button
                 className="nl-btn nl-btn--primary"
                 onClick={save}
