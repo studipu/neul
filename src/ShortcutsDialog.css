@@ -1,0 +1,39 @@
+/* 단축키 목록. 틀은 settings-panel 을 재사용한다. */
+.keys-panel {
+  width: 720px;
+}
+.keys-panel:focus {
+  outline: none;
+}
+.keys-groups {
+  columns: 2;
+  column-gap: 32px;
+}
+.keys-group {
+  break-inside: avoid;
+  padding-bottom: 20px;
+}
+.keys-group h3 {
+  margin: 0 0 8px;
+  font-size: var(--ds-font-sm);
+  font-weight: 650;
+}
+.keys-group dl {
+  margin: 0;
+  display: grid;
+  gap: 7px;
+}
+.keys-row {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 10px;
+  align-items: baseline;
+  font-size: var(--ds-font-sm);
+}
+.keys-row dt {
+  margin-left: -2px; /* Kbd 의 바깥 여백만큼 당겨 제목과 맞춘다 */
+}
+.keys-row dd {
+  margin: 0;
+  color: var(--ds-muted);
+}

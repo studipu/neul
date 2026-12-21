@@ -44,6 +44,7 @@ import { NlInput } from "./NlInput";
 import { FillDialog } from "./FillDialog";
 import { EventMenu } from "./EventMenu";
 import { MonthView } from "./MonthView";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { addMonths, firstOfMonth, inMonth, monthGrid } from "./lib/month";
 import { categoryTotals } from "./lib/palette";
 import type { FillItem } from "./lib/fill";
@@ -245,6 +246,7 @@ export default function App() {
   // 자연어 입력(로컬 LLM, 선택 기능) 모달
   const [nlOpen, setNlOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
   const savedAlign = (() => {
     try {
       return JSON.parse(localStorage.getItem("cellAlign") || "{}");
@@ -1238,6 +1240,11 @@ export default function App() {
         pasteHere();
         return;
       }
+      if (c === "/" || e.code === "Slash") {
+        e.preventDefault();
+        setKeysOpen(true);
+        return;
+      }
     }
 
     if ((k === "ArrowUp" || k === "ArrowDown") && e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -1362,6 +1369,40 @@ export default function App() {
     await reload();
     focusBoard();
   };
+
+  // 아래 막대에는 지금 선택에서 바로 쓸 수 있는 키만 보인다. 전체는 단축키 창에.
+  const hints: [string, string][] =
+    view === "month"
+      ? [
+          ["←→↑↓", "날짜 이동"],
+          ["Enter", "그 주 열기"],
+        ]
+      : editing
+      ? [
+          ["Enter", "저장"],
+          ["Esc", "취소"],
+        ]
+      : ghostActive
+      ? [
+          ["Tab", "추천대로 채우기"],
+          ...(candidates.length > 1 ? ([["←→", "다른 추천"]] as [string, string][]) : []),
+          ["Esc", "닫기"],
+        ]
+      : anchor === null && ownerAt(selected.col, selected.block)
+      ? [
+          ["Enter", "편집"],
+          ["Del", "삭제"],
+          ["우클릭", "카테고리·색"],
+        ]
+      : selLen > u && rangeAllEmpty(selected.col, selStart, selEnd)
+      ? [
+          ["글자 입력", "한 일정으로 묶기"],
+          ["Esc", "선택 해제"],
+        ]
+      : [
+          ["글자 입력", "바로 쓰기"],
+          ["끌기", "여러 칸 선택"],
+        ];
 
   // ── 렌더 ─────────────────────────────────────────────────
   const dragPreview: DragPreview | undefined = drag
@@ -1636,34 +1677,37 @@ export default function App() {
         />
       )}
 
-      {legend.length > 0 && (
-        <div className="cat-legend" aria-label="카테고리별 시간">
-          <span className="cat-legend__cap">{view === "month" ? "이번 달" : "이번 주"}</span>
-          {legend.map((c) => (
-            <span key={c.id} className="cat-legend__item">
-              <span className="cat-legend__sw" style={{ background: c.color }} />
-              {c.name} <b>{formatDuration(c.span)}</b>
+      <HelpBar>
+        {legend.length > 0 && (
+          <div className="cat-legend" aria-label="카테고리별 시간">
+            <span className="cat-legend__cap">{view === "month" ? "이번 달" : "이번 주"}</span>
+            {legend.map((c) => (
+              <span key={c.id} className="cat-legend__item">
+                <span className="cat-legend__sw" style={{ background: c.color }} />
+                {c.name} <b>{formatDuration(c.span)}</b>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="key-hints">
+          {hints.map(([key, what]) => (
+            <span key={key}>
+              <Kbd>{key}</Kbd> {what}
             </span>
           ))}
+          <button type="button" className="keys-open" onClick={() => setKeysOpen(true)}>
+            단축키
+          </button>
         </div>
-      )}
+      </HelpBar>
 
-      {view === "month" ? (
-        <HelpBar>
-          <Kbd>←→↑↓</Kbd> 날짜 이동 <Kbd>Enter</Kbd> / <Kbd>클릭</Kbd> 그 주의 주간 화면으로
-        </HelpBar>
-      ) : (
-        <HelpBar>
-          <Kbd>↑↓</Kbd> 시간 이동 <Kbd>←→</Kbd> 요일 이동 / 고스트시 후보 전환{" "}
-          <Kbd>드래그 / Shift+↑↓</Kbd> 범위 선택 → <Kbd>입력</Kbd> 병합 작성{" "}
-          <Kbd>Tab</Kbd> 수락(span 채움) <Kbd>Enter</Kbd> 편집 <Kbd>Del</Kbd> 삭제{" "}
-          <Kbd>병합칸 비우고 ⌫</Kbd> 분할{" "}
-          <Kbd>블록 끌기</Kbd> 이동 <Kbd>Ctrl+끌기</Kbd> 복사{" "}
-          <Kbd>위·아래 가장자리 끌기</Kbd> / <Kbd>Alt+↑↓</Kbd> 끝 <Kbd>Alt+Shift+↑↓</Kbd> 시작 길이 조절{" "}
-          <Kbd>Ctrl+C/X/V</Kbd> 복사·잘라내기·붙여넣기{" "}
-          <Kbd>Ctrl+Z</Kbd> 되돌리기 <Kbd>Ctrl+Shift+Z</Kbd> 다시 실행{" "}
-          <Kbd>Esc</Kbd> 고스트/선택 해제
-        </HelpBar>
+      {keysOpen && (
+        <ShortcutsDialog
+          onClose={() => {
+            setKeysOpen(false);
+            focusBoard();
+          }}
+        />
       )}
 
       {autoCat && (

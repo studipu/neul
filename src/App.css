@@ -123,17 +123,33 @@
   white-space: nowrap;
 }
 
-/* 이번 주 카테고리별 시간 */
+/* 아래 막대: 왼쪽은 카테고리별 시간, 오른쪽은 지금 쓸 수 있는 키 */
 .cat-legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  padding: 6px 16px;
-  border-top: 1px solid var(--ds-line);
-  font-size: var(--ds-font-xs);
-  color: var(--ds-muted);
+  gap: 4px 14px;
 }
+.key-hints {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.keys-open {
+  font: inherit;
+  padding: 3px 8px;
+  border: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius);
+  background: transparent;
+  color: var(--ds-text);
+  cursor: pointer;
+}
+.keys-open:hover {
+  background: var(--ds-surface-hover);
+}
+
 .cat-legend__cap {
   font-weight: 600;
 }
