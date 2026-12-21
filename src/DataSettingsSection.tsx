@@ -1,27 +1,46 @@
-// 설정 > 데이터: 내보내기, 지금 백업, 백업에서 되돌리기.
+// 설정 > 데이터: 가져오기, 내보내기, 지금 백업, 백업에서 되돌리기.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as api from "./lib/api";
 import { BACKUP_KIND, fmtSize, fmtTime } from "./lib/backup";
+import type { ImportFile } from "./ImportDialog";
 import type { BackupInfo } from "./types";
 import "./NlInput.css";
 import "./DataSettingsSection.css";
 
 const SHORT = 5;
+const MAX_BYTES = 20 * 1024 * 1024;
 
-export function DataSettingsSection() {
+type At = "import" | "export" | "backup";
+
+export function DataSettingsSection({ onImport }: { onImport?: (f: ImportFile) => void }) {
+  const picker = useRef<HTMLInputElement>(null);
   const [backups, setBackups] = useState<BackupInfo[] | null>(null);
   const [all, setAll] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ at: "export" | "backup"; ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ at: At; ok: boolean; text: string } | null>(null);
 
   const load = () => api.listBackups().then(setBackups);
   useEffect(() => {
     load().catch((e) => setMsg({ at: "backup", ok: false, text: String(e) }));
   }, []);
 
-  const run = async (at: "export" | "backup", what: string, job: () => Promise<string>) => {
+  const pick = async (f: File | undefined) => {
+    if (!f) return;
+    setMsg(null);
+    if (f.size > MAX_BYTES) {
+      setMsg({ at: "import", ok: false, text: "파일이 너무 큽니다(20MB까지)" });
+      return;
+    }
+    try {
+      onImport?.({ name: f.name, text: await f.text() });
+    } catch (e) {
+      setMsg({ at: "import", ok: false, text: `파일을 읽지 못했습니다: ${e}` });
+    }
+  };
+
+  const run = async (at: At, what: string, job: () => Promise<string>) => {
     setBusy(what);
     setMsg(null);
     try {
@@ -37,10 +56,10 @@ export function DataSettingsSection() {
       const r = await api.exportEvents(format);
       return `다운로드 폴더에 ‘${r.name}’을 만들었습니다(일정 ${r.count}개).`;
     });
-  const open = (at: "export" | "backup", which: "downloads" | "backups") =>
+  const open = (at: At, which: "downloads" | "backups") =>
     api.openFolder(which).catch((e) => setMsg({ at, ok: false, text: String(e) }));
 
-  const note = (at: "export" | "backup") =>
+  const note = (at: At) =>
     msg?.at === at && (
       <div className={`llm-msg llm-msg--${msg.ok ? "ok" : "err"}`} role={msg.ok ? "status" : "alert"}>
         {msg.text}
@@ -51,6 +70,31 @@ export function DataSettingsSection() {
   return (
     <>
       <section className="settings-section">
+        <div className="settings-title">가져오기</div>
+        <p className="llm-help">
+          구글, 애플, 아웃룩 캘린더에서 내보낸 ICS 파일을 읽습니다. 저장하기 전에 가져올 일정을 고를 수
+          있습니다.
+        </p>
+        <div className="data-actions">
+          <button className="nl-btn" disabled={!!busy} onClick={() => picker.current?.click()}>
+            ICS 파일 고르기
+          </button>
+          <input
+            ref={picker}
+            type="file"
+            accept=".ics,text/calendar"
+            hidden
+            aria-label="ICS 파일"
+            onChange={(e) => {
+              pick(e.currentTarget.files?.[0]);
+              e.currentTarget.value = ""; // 같은 파일을 다시 고를 수 있게
+            }}
+          />
+        </div>
+        {note("import")}
+      </section>
+
+      <section className="settings-section data-next">
         <div className="settings-title">내보내기</div>
         <p className="llm-help">모든 일정을 다운로드 폴더에 파일로 만듭니다. 메모는 들어가지 않습니다.</p>
         <div className="data-actions">
@@ -69,7 +113,7 @@ export function DataSettingsSection() {
         {note("export")}
       </section>
 
-      <section className="settings-section data-backup">
+      <section className="settings-section data-next">
         <div className="settings-title">백업</div>
         <p className="llm-help">
           하루에 한 번 자동으로 백업합니다. 일정과 메모, 카테고리가 모두 들어갑니다. 이 컴퓨터 안에만

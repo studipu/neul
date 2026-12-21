@@ -406,6 +406,8 @@ pub fn run() {
             recovery::restart_app,
             transfer::export_events,
             transfer::backup_now,
+            transfer::import_events,
+            transfer::cancel_import,
             toggle_widget_window,
             show_main_window,
             client_log,

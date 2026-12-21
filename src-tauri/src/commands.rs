@@ -18,11 +18,11 @@ pub struct AppState {
     pub db: Mutex<Connection>,
 }
 
-fn today() -> NaiveDate {
+pub(crate) fn today() -> NaiveDate {
     Local::now().date_naive()
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     Local::now().timestamp_millis()
 }
 
@@ -136,7 +136,7 @@ pub fn save_event(
 
 /// events 한 행을 넣거나 고친다(통계 재생성은 호출한 쪽에서).
 /// 반환: (일정 id, 이번에 새로 생긴 활동 id).
-fn upsert_event(
+pub(crate) fn upsert_event(
     conn: &Connection,
     input: &SaveEventInput,
 ) -> Result<(String, Option<String>), String> {
@@ -324,7 +324,7 @@ pub(crate) fn load_llm_settings(conn: &Connection) -> LlmSettings {
 }
 
 /// from..=to 날짜의 (삭제되지 않은) 일정.
-fn load_existing(conn: &Connection, from: &str, to: &str) -> Result<Vec<Existing>, String> {
+pub(crate) fn load_existing(conn: &Connection, from: &str, to: &str) -> Result<Vec<Existing>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT date, start_block, span, label FROM events

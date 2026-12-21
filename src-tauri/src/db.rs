@@ -332,7 +332,7 @@ pub fn prune_daily_backups(dir: &Path) -> Result<Vec<String>, String> {
 #[derive(Debug, Clone, Serialize)]
 pub struct BackupInfo {
     pub name: String,
-    /// "daily" | "migration" | "manual" | "before_restore"
+    /// "daily" | "migration" | "manual" | "before_restore" | "before_import"
     pub kind: &'static str,
     pub size: u64,
     /// 수정 시각(epoch ms)
@@ -346,6 +346,8 @@ fn backup_kind(name: &str) -> Option<&'static str> {
         Some("manual")
     } else if name.ends_with(".db") && name.starts_with("schedule.before-restore-backup-") {
         Some("before_restore")
+    } else if name.ends_with(".db") && name.starts_with("schedule.before-import-backup-") {
+        Some("before_import")
     } else if name.ends_with(".db") && name.contains("-backup-") {
         Some("migration")
     } else {

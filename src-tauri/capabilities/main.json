@@ -44,6 +44,8 @@
     "allow-restart-app",
     "allow-export-events",
     "allow-backup-now",
+    "allow-import-events",
+    "allow-cancel-import",
     "allow-toggle-widget-window",
     "allow-client-log",
     "allow-autostart-get",

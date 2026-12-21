@@ -48,6 +48,7 @@ import { MonthView } from "./MonthView";
 import { NotePopover } from "./NotePopover";
 import { FirstRun } from "./FirstRun";
 import { RoutineDialog, routineWeek } from "./RoutineDialog";
+import { ImportDialog, type ImportFile } from "./ImportDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { addMonths, firstOfMonth, inMonth, monthGrid } from "./lib/month";
 import { categoryTotals } from "./lib/palette";
@@ -251,6 +252,7 @@ export default function App() {
   const [nlOpen, setNlOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
   const [routineOpen, setRoutineOpen] = useState(false);
+  const [importFile, setImportFile] = useState<ImportFile | null>(null);
   // 첫 사용 안내: 일정을 한 번도 적은 적이 없으면 start, 첫 일정을 적고 나면 learned.
   const [intro, setIntro] = useState<"start" | "learned" | null>(null);
   useEffect(() => {
@@ -1830,6 +1832,10 @@ export default function App() {
             setSettingsTab(null);
             focusBoard();
           }}
+          onImport={(f) => {
+            setSettingsTab(null);
+            setImportFile(f);
+          }}
           onCategoriesChanged={() => {
             reloadCategories();
             reload();
@@ -1859,6 +1865,23 @@ export default function App() {
             focusBoard();
           }}
           onApply={applyFill}
+        />
+      )}
+      {importFile && (
+        <ImportDialog
+          file={importFile}
+          onClose={() => {
+            setImportFile(null);
+            focusBoard();
+          }}
+          onChanged={async (date) => {
+            // 가져오기 전의 상태로 되돌리면 가져온 일정이 말없이 사라지므로 비운다.
+            setUndoStack([]);
+            setRedoStack([]);
+            const week = date && mondayOf(fromISO(date));
+            if (week && toISO(week) !== toISO(weekStart)) setWeekStart(week);
+            else await reload();
+          }}
         />
       )}
       {nlOpen && (

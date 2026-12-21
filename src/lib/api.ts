@@ -169,6 +169,16 @@ export function backupNow(): Promise<void> {
   return invoke("backup_now");
 }
 
+/** 확인한 일정을 한 번에 저장한다(하나라도 틀리면 아무것도 저장하지 않음). 저장한 id 들을 돌려준다. */
+export function importEvents(items: LlmCommitItem[]): Promise<string[]> {
+  return invoke("import_events", { items });
+}
+
+/** 방금 가져온 일정을 지운다. */
+export function cancelImport(ids: string[]): Promise<void> {
+  return invoke("cancel_import", { ids });
+}
+
 /** 모든 일정을 다운로드 폴더에 파일로 만든다. */
 export function exportEvents(format: "csv" | "ics"): Promise<{ name: string; count: number }> {
   return invoke("export_events", { format });

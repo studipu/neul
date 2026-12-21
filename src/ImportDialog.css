@@ -1,0 +1,29 @@
+.import-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.import-range {
+  align-items: center;
+  color: var(--ds-muted);
+}
+.import-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.import-note {
+  margin-top: 8px;
+}
+.import-clash {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0 8px;
+  max-height: 120px;
+  overflow: auto;
+  line-height: 1.7;
+}
+.import-end {
+  justify-content: flex-end;
+}

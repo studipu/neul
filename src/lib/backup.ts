@@ -5,6 +5,7 @@ export const BACKUP_KIND: Record<BackupInfo["kind"], string> = {
   migration: "업데이트 전 백업",
   manual: "직접 만든 백업",
   before_restore: "되돌리기 직전",
+  before_import: "가져오기 직전",
 };
 
 export function fmtSize(n: number): string {

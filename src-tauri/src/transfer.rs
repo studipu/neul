@@ -1,10 +1,11 @@
-//! 데이터 내보내기(CSV·ICS)와 평소 쓰는 중의 백업·되돌리기.
+//! 데이터 내보내기(CSV·ICS), 가져오기 저장(파일 해석은 src/lib/ics.ts), 평소 쓰는 중의 백업·되돌리기.
 //! 내보낸 파일에는 일정만 들어간다. 메모·카테고리까지 전부 옮기는 것은 백업 파일이다.
 
-use crate::commands::AppState;
+use crate::commands::{self, AppState};
 use crate::db;
+use crate::models::{LlmCommitItem, SaveEventInput};
 use crate::recovery::AppPaths;
-use crate::time::{block_to_hhmm, BLOCKS_PER_DAY, BLOCK_MINUTES};
+use crate::time::{block_to_hhmm, valid_range, BLOCKS_PER_DAY, BLOCK_MINUTES};
 use chrono::{Duration, Local, NaiveDate, Utc};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
@@ -197,6 +198,80 @@ pub fn backup_now(state: State<'_, AppState>, paths: State<'_, AppPaths>) -> Res
     backup_as(&conn, &paths.backup_dir, "manual").map(|_| ())
 }
 
+const IMPORT_SOURCE: &str = "import";
+
+/// 화면에서 확인한 일정을 저장한다. 하나라도 틀리거나 겹치면 아무것도 저장하지 않는다.
+fn import_items(conn: &Connection, items: &[LlmCommitItem]) -> Result<Vec<String>, String> {
+    let (Some(first), Some(last)) = (items.iter().map(|i| &i.date).min(), items.iter().map(|i| &i.date).max()) else {
+        return Err("가져올 일정이 없습니다".into());
+    };
+    let mut taken: std::collections::HashMap<String, Vec<(i64, i64)>> = Default::default();
+    for e in commands::load_existing(conn, first, last)? {
+        taken.entry(e.date).or_default().push((e.start_block, e.span));
+    }
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let mut ids = Vec::with_capacity(items.len());
+    for it in items {
+        if it.label.trim().is_empty() || !valid_range(it.start_block, it.span) {
+            return Err(format!("{} 일정의 이름이나 시각이 올바르지 않습니다", it.date));
+        }
+        let day = taken.entry(it.date.clone()).or_default();
+        if day.iter().any(|&(s, n)| crate::llm::overlaps(it.start_block, it.span, s, n)) {
+            return Err(format!("{} {} 일정이 다른 일정과 겹칩니다", it.date, block_to_hhmm(it.start_block)));
+        }
+        day.push((it.start_block, it.span));
+        let input = SaveEventInput {
+            id: None,
+            date: it.date.clone(),
+            start_block: it.start_block,
+            span: it.span,
+            label: it.label.clone(),
+            tags: vec![],
+            source: IMPORT_SOURCE.into(),
+            important: false,
+        };
+        ids.push(commands::upsert_event(&tx, &input)?.0);
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(ids)
+}
+
+#[tauri::command]
+pub fn import_events(
+    state: State<'_, AppState>,
+    paths: State<'_, AppPaths>,
+    items: Vec<LlmCommitItem>,
+) -> Result<Vec<String>, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    backup_as(&conn, &paths.backup_dir, "before-import")?;
+    let ids = import_items(&conn, &items)?;
+    db::rebuild_stats(&conn, commands::today()).map_err(|e| e.to_string())?;
+    log::info!("가져오기: {}건", ids.len());
+    crate::gcal::poke();
+    Ok(ids)
+}
+
+/// 방금 가져온 일정만 지운다(가져온 것이 아닌 id 는 건드리지 않는다).
+fn cancel_items(conn: &Connection, ids: &[String]) -> rusqlite::Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    for id in ids {
+        tx.execute(
+            "UPDATE events SET deleted = 1, updated_at = ?2 WHERE id = ?1 AND source = ?3",
+            params![id, commands::now_ms(), IMPORT_SOURCE],
+        )?;
+    }
+    tx.commit()
+}
+
+#[tauri::command]
+pub fn cancel_import(state: State<'_, AppState>, ids: Vec<String>) -> Result<(), String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    cancel_items(&conn, &ids).map_err(|e| e.to_string())?;
+    db::rebuild_stats(&conn, commands::today()).map_err(|e| e.to_string())?;
+    crate::gcal::poke();
+    Ok(())
+}
+
 /// 파일의 내용을 열려 있는 DB 로 통째로 옮긴다(SQLite 백업 API — 실패하면 바뀌지 않는다).
 fn copy_into(conn: &mut Connection, file: &Path) -> Result<(), String> {
     let src = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
@@ -347,6 +422,29 @@ mod tests {
         assert_eq!(labels(&conn), ["새 일정"]);
         drop(conn);
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn import_is_all_or_nothing_and_can_be_cancelled() {
+        let conn = Connection::open_in_memory().unwrap();
+        db::init_schema(&conn).unwrap();
+        add(&conn, "mine", "내 일정"); // 2026-12-21 09:00~10:00
+        let item = |date: &str, start_block, label: &str| LlmCommitItem {
+            date: date.into(),
+            start_block,
+            span: 12,
+            label: label.into(),
+        };
+        let bad = [item("2026-12-22", 108, "회의"), item("2026-12-21", 114, "겹침")];
+        assert!(import_items(&conn, &bad).unwrap_err().contains("겹칩니다"));
+        assert_eq!(labels(&conn), ["내 일정"]);
+        assert!(import_items(&conn, &[item("2026-12-22", 280, "넘침")]).is_err());
+
+        let mut ids = import_items(&conn, &[item("2026-12-22", 108, "회의"), item("2026-12-21", 120, "병원")]).unwrap();
+        assert_eq!(labels(&conn), ["내 일정", "병원", "회의"]);
+        ids.push("mine".into());
+        cancel_items(&conn, &ids).unwrap();
+        assert_eq!(labels(&conn), ["내 일정"]);
     }
 
     #[test]

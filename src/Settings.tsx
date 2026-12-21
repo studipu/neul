@@ -5,6 +5,7 @@ import { LlmSettingsSection } from "./LlmSettingsSection";
 import { StartupSettingsSection } from "./StartupSettingsSection";
 import { CategorySettingsSection } from "./CategorySettingsSection";
 import { DataSettingsSection } from "./DataSettingsSection";
+import type { ImportFile } from "./ImportDialog";
 import { GcalSettingsSection } from "./GcalSettingsSection";
 
 export type AlignH = "left" | "center" | "right";
@@ -42,6 +43,8 @@ interface SettingsProps {
   onClose: () => void;
   /** 카테고리 이름·색이 바뀌었을 때(보드 색을 다시 불러오도록). */
   onCategoriesChanged?: () => void;
+  /** 데이터 탭에서 가져올 파일을 골랐을 때. */
+  onImport?: (f: ImportFile) => void;
 }
 
 /** 설정 모달 — 왼쪽에서 항목을 고르고 오른쪽에서 바꾼다. */
@@ -53,6 +56,7 @@ export function Settings({
   onAlignV,
   onClose,
   onCategoriesChanged,
+  onImport,
 }: SettingsProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const panel = useRef<HTMLDivElement>(null);
@@ -135,7 +139,7 @@ export function Settings({
     ),
     category: <CategorySettingsSection onChanged={onCategoriesChanged} />,
     startup: <StartupSettingsSection />,
-    data: <DataSettingsSection />,
+    data: <DataSettingsSection onImport={onImport} />,
     llm: <LlmSettingsSection onCategoriesChanged={onCategoriesChanged} />,
     gcal: <GcalSettingsSection />,
   };
