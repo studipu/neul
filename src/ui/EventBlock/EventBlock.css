@@ -4,7 +4,7 @@
   left: 0;
   right: 0;
   border-radius: 0;
-  padding: 2px 6px; /* 15분 한 칸(18px)에도 한 줄이 들어가도록 */
+  padding: 2px 6px; /* 위아래는 높이에 맞춰 EventBlock 이 정한다 */
   overflow: hidden;
   cursor: pointer;
   background: var(--ds-event-color, var(--ds-event-default));
@@ -48,11 +48,15 @@
   text-align: var(--ds-event-text-align, center);
   font-size: var(--ds-font-xs);
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 14px; /* EventBlock.tsx 의 LINE 과 같게 */
   word-break: keep-all;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+/* 한 줄뿐이면 낱말 단위로 끊지 않고 들어가는 데까지 보여 준다 */
+.ds-event__label--one {
+  word-break: break-all;
 }

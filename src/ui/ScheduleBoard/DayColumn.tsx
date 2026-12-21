@@ -220,8 +220,8 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           candCount={ghost.candCount}
           candIdx={ghost.candIdx}
           style={{
-            top: top(ghost.block) + 1,
-            height: len(Math.max(1, ghost.span)) - 2,
+            top: top(ghost.block),
+            height: len(Math.max(unit, ghost.span)),
           }}
         />
       )}

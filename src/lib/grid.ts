@@ -9,13 +9,13 @@ export interface RowUnit {
   minutes: number;
   /** 한 줄이 몇 블록인지 */
   blocks: number;
-  /** 한 줄의 높이(px) */
+  /** 한 줄의 높이(px). 한 줄짜리 일정에도 글자 한 줄(14px)이 온전히 들어가야 한다. */
   rowHeight: number;
   label: string;
 }
 
 export const ROW_UNITS: RowUnit[] = [
-  { minutes: 5, blocks: 5 / BLOCK_MINUTES, rowHeight: 12, label: "5분" },
+  { minutes: 5, blocks: 5 / BLOCK_MINUTES, rowHeight: 16, label: "5분" },
   { minutes: 15, blocks: 15 / BLOCK_MINUTES, rowHeight: 18, label: "15분" },
   { minutes: 30, blocks: 30 / BLOCK_MINUTES, rowHeight: 24, label: "30분" },
   { minutes: 60, blocks: 60 / BLOCK_MINUTES, rowHeight: 36, label: "1시간" },

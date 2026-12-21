@@ -25,8 +25,13 @@ export function GhostSuggestion({
   candIdx = 0,
   style,
 }: GhostSuggestionProps) {
+  // Too low for two lines: put the label and the confidence side by side.
+  const low = typeof style?.height === "number" && style.height < 36;
   return (
-    <div className="ds-ghost" style={style}>
+    <div
+      className={"ds-ghost" + (low ? " ds-ghost--low" : "")}
+      style={style}
+    >
       <span className="ds-ghost__label">{label}</span>
       <span className="ds-ghost__meta">
         {Math.round(confidence * 100)}%
