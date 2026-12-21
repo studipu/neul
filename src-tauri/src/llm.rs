@@ -7,6 +7,7 @@
 //!   허용해 외부 인터넷으로는 아무것도 보내지 않는다.
 //! - LLM 출력은 JSON 스키마로 강제하고(Ollama `format`), 여기서 다시 검증한다.
 
+use crate::when::Clause;
 use crate::time::{block_to_hhmm, hhmm_to_block, minutes_to_span, valid_range, BLOCK_MINUTES};
 use chrono::{Datelike, Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -205,6 +206,8 @@ pub fn chat_request(settings: &LlmSettings, system: &str, user: &str) -> Value {
 
 // ── 응답 파서 / 검증 ───────────────────────────────────────────
 
+const NOT_FOUND: &str = "문장에서 일정을 찾지 못했습니다";
+
 /// 모델이 낸 일정 한 건(검증 전).
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 pub struct RawEvent {
@@ -234,7 +237,7 @@ pub fn parse_response(content: &str) -> Result<Vec<RawEvent>, String> {
     let parsed: RawResponse = serde_json::from_str(body)
         .map_err(|e| format!("LLM 응답 형식이 올바르지 않습니다: {e}"))?;
     if parsed.events.is_empty() {
-        return Err("문장에서 일정을 찾지 못했습니다".into());
+        return Err(NOT_FOUND.into());
     }
     if parsed.events.len() > 50 {
         return Err(format!("일정이 너무 많습니다({}건). 문장을 나눠 주세요", parsed.events.len()));
@@ -507,16 +510,52 @@ pub fn request_events(
         return Err("언제인지 알 수 없습니다. ‘내일 오후 3시 치과’처럼 시각을 함께 적어 주세요".into());
     }
     let text = crate::when::rewrite(text, now, existing);
-    let body = chat_request(settings, &system_prompt(), &user_prompt(&text, now, existing));
-    let content = chat(settings, &body)?;
-    let mut events = parse_response(&content)?;
+    let parts = crate::when::clauses(&text);
+    let mut events = vec![];
+    for part in &parts {
+        match request_clause(settings, part, now, existing) {
+            Ok(found) => events.extend(found),
+            // 나눈 조각이 일정이 아니면 잘못 나눈 것일 수 있으니 통째로 다시 맡긴다.
+            Err(e) if e == NOT_FOUND && parts.len() > 1 => {
+                return request_clause(settings, &crate::when::whole(&text), now, existing);
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(events)
+}
+
+fn request_clause(
+    settings: &LlmSettings,
+    part: &Clause,
+    now: chrono::NaiveDateTime,
+    existing: &[Existing],
+) -> Result<Vec<RawEvent>, String> {
+    let body = chat_request(settings, &system_prompt(), &user_prompt(&part.text, now, existing));
+    let mut events = parse_response(&chat(settings, &body)?)?;
     // 길이를 말하지 않았으면 60분 — 모델이 짐작한 길이를 쓰지 않는다.
-    if !text.contains('분') {
+    if !part.text.contains('분') {
         for e in &mut events {
             e.duration_minutes = 60;
         }
     }
+    pin_start(&mut events, part);
     Ok(events)
+}
+
+/// 앱이 읽은 시작 시각을 모델이 바꾸지 못하게 한다. 뒤따르는 일정은 그대로 둔다.
+fn pin_start(events: &mut [RawEvent], part: &Clause) {
+    let Some(start) = &part.start else { return };
+    if part.dates.is_empty() {
+        if let Some(e) = events.first_mut() {
+            e.start = start.clone();
+        }
+    }
+    for d in &part.dates {
+        if let Some(e) = events.iter_mut().find(|e| &e.date == d) {
+            e.start = start.clone();
+        }
+    }
 }
 
 /// 테스트용 기준 시각 생성 도우미.
@@ -783,6 +822,22 @@ mod tests {
         assert!(e.contains("꺼져"), "{e}");
     }
 
+    #[test]
+    fn start_read_by_the_app_wins() {
+        let part = Clause {
+            text: String::new(),
+            dates: vec!["2026-12-26".into(), "2026-12-27".into()],
+            start: Some("10:00".into()),
+        };
+        let mut es = vec![
+            raw("2026-12-26", "10:20", 20, "산책"),
+            raw("2026-12-26", "10:40", 30, "빨래"),
+            raw("2026-12-27", "11:00", 20, "산책"),
+        ];
+        pin_start(&mut es, &part);
+        assert_eq!(es.iter().map(|e| e.start.as_str()).collect::<Vec<_>>(), ["10:00", "10:40", "10:00"]);
+    }
+
     /// 실제 Ollama 로 정답과 비교해 보는 수동 채점(기본 제외). 저장은 하지 않는다.
     /// `SA_LIVE_MODEL=qwen3:4b cargo test live_ollama -- --ignored --nocapture`
     #[test]
@@ -862,7 +917,39 @@ mod tests {
             ("내일 팀 회의 후에 회의록 정리 25분", &[(24, "11:00", 25, "회의록")]),
             ("안녕 반가워", &[]),
         ];
-        for (name, cases) in [("기준 문장", cases), ("새 문장", fresh), ("마지막 문장", last)] {
+        // 문장 나누기를 넣은 뒤 새로 정한 문장(결과를 보기 전에 정했다).
+        let split: &[(&str, &[Want])] = &[
+            ("내일 아침 9시 은행 들렀다가 2시에 미용실 1시간 반", &[(24, "09:00", 60, "은행"), (24, "14:00", 90, "미용실")]),
+            ("토요일 10시 수영 50분 하고 12시에 친구랑 점심 먹고 3시에 영화 보기 2시간", &[(26, "10:00", 50, "수영"), (26, "12:00", 60, "점심"), (26, "15:00", 120, "영화")]),
+            ("오늘 저녁 7시 요가, 내일 오전 11시 병원", &[(23, "19:00", 60, "요가"), (24, "11:00", 60, "병원")]),
+            ("모레 점심 먹고 낮잠 30분", &[(25, "13:00", 30, "낮잠")]),
+            ("내일 팀 회의 끝나고 산책 15분", &[(24, "11:00", 15, "산책")]),
+            ("금요일 치과 오후 3시, 서점 오후 5시", &[(25, "15:00", 60, "치과"), (25, "17:00", 60, "서점")]),
+            ("일요일 오후 2시부터 대청소 1시간 반, 분리수거 20분, 7시에 가족 저녁 식사", &[(27, "14:00", 90, "청소"), (27, "15:30", 20, "분리수거"), (27, "19:00", 60, "저녁")]),
+            ("내일 오전에 이메일 정리 30분, 오후 4시 거래처 통화 20분", &[(24, "09:00", 30, "이메일"), (24, "16:00", 20, "통화")]),
+            ("금요일이랑 토요일 저녁 6시에 달리기 40분, 8시에 독서", &[(25, "18:00", 40, "달리기"), (26, "18:00", 40, "달리기"), (25, "20:00", 60, "독서"), (26, "20:00", 60, "독서")]),
+            ("다음 주 수요일 10시 발표 연습 그리고 오후 1시 반 발표 30분", &[(30, "10:00", 60, "연습"), (30, "13:30", 30, "발표")]),
+        ];
+        // 위 두 오답을 고친 뒤 새로 정한 문장(결과를 보기 전에 정했다).
+        let check: &[(&str, &[Want])] = &[
+            ("내일 오후에 도서관 가기 2시간, 저녁 8시 산책 30분", &[(24, "14:00", 120, "도서관"), (24, "20:00", 30, "산책")]),
+            ("일요일 오전에 화분 정리 40분 하고 빨래 30분", &[(27, "09:00", 40, "화분"), (27, "09:40", 30, "빨래")]),
+            ("금요일 12시 반에 동료랑 점심 먹고 2시에 회의 45분", &[(25, "12:30", 60, "점심"), (25, "14:00", 45, "회의")]),
+            ("토요일 아침 8시 등산 3시간, 오후 1시 사우나, 저녁 6시 외식 2시간", &[(26, "08:00", 180, "등산"), (26, "13:00", 60, "사우나"), (26, "18:00", 120, "외식")]),
+            ("30일 9시 40분 기차 예매 10분", &[(30, "09:40", 10, "예매")]),
+            ("오늘 6시에 마트 들렀다가 7시 반에 저녁 준비 40분", &[(23, "18:00", 60, "마트"), (23, "19:30", 40, "저녁")]),
+            ("다음 주 월요일 오후 2시 회의 전에 자료 출력 10분", &[(28, "13:50", 10, "출력")]),
+            ("모레 오전 11시 줌 미팅 25분, 끝나고 회의록 작성 15분", &[(25, "11:00", 25, "미팅"), (25, "11:25", 15, "회의록")]),
+            ("내일 저녁에 부모님께 전화 20분", &[(24, "19:00", 20, "전화")]),
+            ("일요일 4시 카페에서 책 읽기 1시간 10분", &[(27, "16:00", 70, "책")]),
+        ];
+        for (name, cases) in [
+            ("기준 문장", cases),
+            ("새 문장", fresh),
+            ("마지막 문장", last),
+            ("나눈 문장", split),
+            ("확인 문장", check),
+        ] {
             let (mut right, mut slowest) = (0, 0.0f64);
             for (text, want) in cases {
                 let t0 = std::time::Instant::now();

@@ -152,12 +152,20 @@ pub fn rewrite(text: &str, now: NaiveDateTime, existing: &[Existing]) -> String 
                 .map(|e| e.start_block + e.span)
                 .max()
                 .or((label == "점심").then_some(13 * 60 / BLOCK_MINUTES));
-            if let Some(end) = end {
+            // "12시에 점심 먹고 3시에 영화"의 점심은 기준이 아니라 그 자체로 일정이다.
+            let next_is_time = starts_with_time(rest[c[0].len()..].trim_start(), &ctx);
+            if let Some(end) = end.filter(|_| !next_is_time) {
                 out.push_str(&format!("{}에 ", block_to_hhmm(end)));
                 ctx.last = Some((end * BLOCK_MINUTES) as u32);
                 pos += c[0].len();
                 continue;
             }
+        }
+        if let Some(t) = at_word.then(|| part_of_day(rest, &ctx, existing)).flatten() {
+            out.push_str(&format!("{:02}:00에", t / 60));
+            ctx.last = Some(t);
+            pos += "오전에".len();
+            continue;
         }
         let ch = rest.chars().next().map_or(1, char::len_utf8);
         // 이 자리에서 시작하는 말만 본다. 앞이 숫자나 한글이면 낱말 중간이다("다시", "12일"의 "2일").
@@ -203,6 +211,33 @@ pub fn rewrite(text: &str, now: NaiveDateTime, existing: &[Existing]) -> String 
         .into_owned()
 }
 
+fn starts_with_time(rest: &str, ctx: &Ctx) -> bool {
+    WHEN.captures(rest)
+        .filter(|c| c.get(0).is_some_and(|m| m.start() == 0))
+        .is_some_and(|c| time_of(&c, &rest[c[0].len()..], ctx).is_some())
+}
+
+/// 시각 없이 "오전에"·"오후에"만 말하면 9시·14시로 본다. 오늘이거나, 그 시간에 이미 일정이
+/// 있거나, 같은 구절에 시각이 따로 나오면("오후에 회의 2개: 2시 …") 모델에게 맡긴다.
+fn part_of_day(rest: &str, ctx: &Ctx, existing: &[Existing]) -> Option<u32> {
+    let t = match rest {
+        r if r.starts_with("오전에 ") => 9 * 60,
+        r if r.starts_with("오후에 ") => 14 * 60,
+        _ => return None,
+    };
+    let phrase = rest.split([',', '\n']).next().unwrap_or(rest);
+    let has_clock = WHEN
+        .captures_iter(phrase)
+        .any(|c| time_of(&c, &phrase[c.get(0).map_or(0, |m| m.end())..], ctx).is_some());
+    let day = ctx.date.format("%Y-%m-%d").to_string();
+    let block = t as i64 / BLOCK_MINUTES;
+    let hour = 60 / BLOCK_MINUTES;
+    let busy = existing
+        .iter()
+        .any(|e| e.date == day && e.start_block < block + hour && block < e.start_block + e.span);
+    (ctx.date != ctx.now.date() && !has_clock && !busy && ctx.last.is_none_or(|l| l < t)).then_some(t)
+}
+
 fn time_of(c: &Captures, next: &str, ctx: &Ctx) -> Option<u32> {
     if c.name("noon").is_some() {
         return Some(12 * 60);
@@ -221,6 +256,77 @@ fn time_of(c: &Captures, next: &str, ctx: &Ctx) -> Option<u32> {
         return None; // "2시간"
     }
     minutes(text("part"), h, num("m").unwrap_or(if c.name("half").is_some() { 30 } else { 0 }), ctx)
+}
+
+/// 모델에게 한 번에 넘길 조각. `rewrite` 를 거친 글에서 만든다.
+#[derive(Debug, PartialEq)]
+pub struct Clause {
+    pub text: String,
+    /// 이 조각의 날짜(`2026-12-24`). 비어 있으면 말하지 않은 것이다.
+    pub dates: Vec<String>,
+    /// 날짜마다 첫 일정이 시작하는 시각. 확실할 때만 있다.
+    pub start: Option<String>,
+}
+
+static CLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b\d{2}:\d{2}").unwrap());
+static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\d{4}-\d{2}-\d{2})\([월화수목금토일]\)").unwrap());
+/// 시각 바로 앞에 붙은 날짜들: "2026-12-26(토)이랑 2026-12-27(일) "
+static LEAD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:\d{4}-\d{2}-\d{2}\([월화수목금토일]\)(?:에는|에|은|는|이랑|랑|하고|과|와|및|,|\s)*)+$").unwrap()
+});
+/// 시작 시각이 아니거나 둘 중 하나를 고르는 말
+static NOT_START: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*(?:까지|이?전|이후|또는|아니면|혹은|이?나\s|~|–|-)").unwrap());
+static BEFORE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s전에").unwrap());
+static JOINER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s*(?:그리고|그\s*다음에?|그\s*후에?|이어서)?\s*$").unwrap());
+
+/// "10:00 교회 갔다가 13:00에 방문"을 시각마다 나눈다. 한꺼번에 주면 소형 모델이 하나를
+/// 빠뜨리거나 다음 일정까지 시간을 늘린다. 시각이 앞에 오는 문장만 나누고, 애매하면 통째로 둔다.
+pub fn clauses(text: &str) -> Vec<Clause> {
+    split(text).unwrap_or_else(|| vec![whole(text)])
+}
+
+pub fn whole(text: &str) -> Clause {
+    Clause { text: text.trim().into(), dates: vec![], start: None }
+}
+
+fn split(text: &str) -> Option<Vec<Clause>> {
+    let times: Vec<_> = CLOCK.find_iter(text).collect();
+    let mut out: Vec<Clause> = vec![];
+    let mut lead = "";
+    for (i, t) in times.iter().enumerate() {
+        let from = if i == 0 { 0 } else { times[i - 1].end() };
+        let own = LEAD.find(&text[from..t.start()]);
+        let head = own.map_or(t.start(), |m| from + m.start());
+        if i == 0 && !text[..head].trim().is_empty() {
+            return None; // "회의 15:00"처럼 이름이 앞에 온다
+        }
+        if let Some(m) = own {
+            lead = m.as_str();
+        }
+        let end = times.get(i + 1).map_or(text.len(), |n| {
+            let gap = &text[t.end()..n.start()];
+            t.end() + LEAD.find(gap).map_or(gap.len(), |m| m.start())
+        });
+        let body = &text[t.end()..end];
+        if NOT_START.is_match(body)
+            || DATE.is_match(body)
+            || body.chars().filter(|c| c.is_alphabetic()).count() < 2
+        {
+            return None;
+        }
+        // 쉼표 뒤에 남은 말은 다음 시각의 이름일 수 있다: "10:00 교회, 병원 13:00"
+        if i + 1 < times.len() && body.rfind([',', '\n']).is_some_and(|c| !JOINER.is_match(&body[c + 1..])) {
+            return None;
+        }
+        out.push(Clause {
+            text: format!("{lead}{}{}", t.as_str(), body.trim_end_matches([',', ' ', '\n'])),
+            dates: DATE.captures_iter(lead).map(|c| c[1].to_string()).collect(),
+            start: (!BEFORE.is_match(body)).then(|| t.as_str().to_string()),
+        });
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 #[cfg(test)]
@@ -290,7 +396,51 @@ mod tests {
         assert_eq!(run("내일 팀 회의 끝나고 리뷰"), "2026-12-24(목) 11:00에 리뷰");
         assert_eq!(run("내일 점심 먹고 산책"), "2026-12-24(목) 13:00에 산책");
         assert_eq!(run("오늘 팀 회의 끝나고 리뷰"), "2026-12-23(수) 팀 회의 끝나고 리뷰"); // 오늘은 없는 일정
+        assert_eq!(run("내일 12시에 점심 먹고 3시에 영화"), "2026-12-24(목) 12:00에 점심 먹고 15:00에 영화");
         assert_eq!(run("내일 점심 약속"), "2026-12-24(목) 점심 약속");
+    }
+
+    #[test]
+    fn part_of_day_alone() {
+        for (a, b) in [
+            ("내일 오전에 정리, 오후에 회의", "2026-12-24(목) 09:00에 정리, 14:00에 회의"),
+            ("오늘 오후에 산책", "2026-12-23(수) 오후에 산책"),
+            ("내일 오후에 회의 2개: 2시 기획", "2026-12-24(목) 오후에 회의 2개: 14:00 기획"),
+        ] {
+            assert_eq!(run(a), b, "{a}");
+        }
+    }
+
+    #[test]
+    fn splits_by_time() {
+        let parts = |t: &str| clauses(&run(t)).into_iter().map(|c| (c.text, c.start)).collect::<Vec<_>>();
+        let two = |a: &str, x: &str, b: &str, y: &str| {
+            vec![(a.to_string(), Some(x.to_string())), (b.to_string(), Some(y.to_string()))]
+        };
+        assert_eq!(
+            parts("일요일 아침 10시 교회 갔다가 1시에 할머니 댁 방문 3시간"),
+            two("2026-12-27(일) 10:00 교회 갔다가", "10:00", "2026-12-27(일) 13:00에 할머니 댁 방문 180분", "13:00")
+        );
+        assert_eq!(
+            parts("오늘 저녁 7시 영화, 내일 9시 회의"),
+            two("2026-12-23(수) 19:00 영화", "19:00", "2026-12-24(목) 09:00 회의", "09:00")
+        );
+        let both = clauses(&run("토요일이랑 일요일 오전 10시에 등산"));
+        assert_eq!(both.len(), 1);
+        assert_eq!(both[0].dates, ["2026-12-26", "2026-12-27"]);
+        // 애매하면 나누지도, 시각을 못박지도 않는다
+        for t in [
+            "내일 회의 3시, 치과 5시",
+            "내일 10시 교회, 병원 1시",
+            "내일 3시나 4시에 회의",
+            "내일 3시까지 보고서",
+            "내일 9시부터 일하다가 12시까지 정리",
+            "오늘 오전에 보고서 1시간, 3시 치과",
+            "오늘 5시 회의, 내일 보고서 3시",
+        ] {
+            assert_eq!(clauses(&run(t)), [whole(&run(t))], "{t}");
+        }
+        assert_eq!(clauses(&run("내일 3시 회의 전에 자료 준비"))[0].start, None);
     }
 
     #[test]
