@@ -66,7 +66,7 @@ export function GcalSettingsSection() {
   const ready = st.client_id !== "" && st.has_secret && !dirty;
 
   return (
-    <section className="settings-section settings-section--llm">
+    <section className="settings-section">
       <div className="settings-title">구글 캘린더 연동 (선택)</div>
       <p className="llm-help">
         늘의 일정을 구글 계정의 <b>"늘"</b> 캘린더로 보내 휴대폰에서도 볼 수 있게 합니다(한 방향,

@@ -40,6 +40,7 @@ import {
 } from "./lib/grid";
 import type { ResizeBounds, ResizeEdge } from "./lib/resize";
 import { Settings } from "./Settings";
+import type { SettingsTab } from "./Settings";
 import { NlInput } from "./NlInput";
 import { FillDialog } from "./FillDialog";
 import { EventMenu } from "./EventMenu";
@@ -242,7 +243,8 @@ export default function App() {
   }, [theme]);
 
   // ── 설정: 일정 셀 텍스트 정렬(기본 가운데) ──────────────────
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  // 열려 있으면 처음 보여 줄 항목, 닫혀 있으면 null.
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   // 자연어 입력(로컬 LLM, 선택 기능) 모달
   const [nlOpen, setNlOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
@@ -1590,7 +1592,7 @@ export default function App() {
             icon
             className="tip"
             data-tip="설정"
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => setSettingsTab("look")}
             aria-label="설정"
           >
             <SettingsIcon />
@@ -1718,13 +1720,17 @@ export default function App() {
         </div>
       )}
 
-      {settingsOpen && (
+      {settingsTab && (
         <Settings
+          initialTab={settingsTab}
           alignH={alignH}
           alignV={alignV}
           onAlignH={setAlignH}
           onAlignV={setAlignV}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => {
+            setSettingsTab(null);
+            focusBoard();
+          }}
           onCategoriesChanged={() => {
             reloadCategories();
             reload();
@@ -1753,7 +1759,7 @@ export default function App() {
           }}
           onOpenSettings={() => {
             setNlOpen(false);
-            setSettingsOpen(true);
+            setSettingsTab("llm");
           }}
           onBeforeSave={beforeNlSave}
           onSaved={afterNlSave}
@@ -1772,7 +1778,7 @@ export default function App() {
           onDelete={deleteFromMenu}
           onManageCategories={() => {
             setMenu(null);
-            setSettingsOpen(true);
+            setSettingsTab("category");
           }}
         />
       )}

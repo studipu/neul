@@ -55,7 +55,7 @@ export function CategorySettingsSection({ onChanged }: { onChanged?: () => void 
   };
 
   return (
-    <section className="settings-section settings-section--llm">
+    <section className="settings-section">
       <div className="settings-title">카테고리</div>
       <p className="llm-help">
         일정을 우클릭해 카테고리를 고르면 같은 이름의 일정이 모두 그 색으로 보입니다.

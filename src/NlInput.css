@@ -172,11 +172,6 @@
 }
 
 /* ── 설정 > 로컬 LLM ── */
-.settings-section--llm {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--ds-line);
-}
 .llm-help {
   margin: 0;
   font-size: var(--ds-font-xs);
@@ -221,6 +216,13 @@
   background: var(--ds-panel-2);
   color: var(--ds-text);
   cursor: pointer;
+}
+.llm-check:hover:not(:disabled) {
+  background: var(--ds-surface-hover);
+}
+.llm-check:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .llm-msg {
   font-size: var(--ds-font-xs);

@@ -49,7 +49,7 @@ export function LlmSettingsSection({
   if (!s) return err ? <div className="llm-msg llm-msg--err">{err}</div> : null;
 
   return (
-    <section className="settings-section settings-section--llm">
+    <section className="settings-section">
       <div className="settings-title">로컬 LLM (선택)</div>
       <p className="llm-help">
         자연어 입력과 카테고리 분류에만 쓰입니다. Tab 자동완성은 LLM 없이 동작합니다.
@@ -99,7 +99,7 @@ export function LlmSettingsSection({
         />
       </div>
       <div className="settings-row">
-        <span className="settings-cap">제한</span>
+        <span className="settings-cap">시간 제한</span>
         <input
           className="llm-input llm-input--num"
           type="number"
@@ -116,7 +116,6 @@ export function LlmSettingsSection({
       </div>
 
       {err && <div className="llm-msg llm-msg--err">{err}</div>}
-      {s.enabled && <CategorizeSection onApplied={onCategoriesChanged} />}
       {status &&
         (status.reachable && status.model_installed ? (
           <div className="llm-msg llm-msg--ok">
@@ -130,6 +129,7 @@ export function LlmSettingsSection({
             )}
           </div>
         ))}
+      {s.enabled && <CategorizeSection onApplied={onCategoriesChanged} />}
     </section>
   );
 }

@@ -9,7 +9,9 @@
   justify-content: center;
 }
 
+/* 날짜 고르기·체크박스·스크롤바 같은 기본 컨트롤도 테마를 따르게 */
 .settings-panel {
+  color-scheme: dark;
   width: 380px;
   max-width: calc(100vw - 32px);
   background: var(--ds-panel);
@@ -47,13 +49,76 @@
   color: var(--ds-text);
 }
 
+[data-theme="light"] .settings-panel {
+  color-scheme: light;
+}
+
+/* 설정 창: 왼쪽 항목 목록 + 오른쪽 내용. 항목을 바꿔도 창 크기는 그대로다. */
+.settings-panel--split {
+  position: relative;
+  width: 720px;
+  height: min(540px, calc(100vh - 48px));
+  padding: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+}
+.settings-nav {
+  padding: 18px 10px;
+  background: var(--ds-bg);
+  border-right: 1px solid var(--ds-line);
+}
+.settings-nav h2 {
+  margin: 0 0 14px;
+  padding: 0 10px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.settings-tab {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--ds-radius);
+  background: transparent;
+  color: var(--ds-text);
+  font: inherit;
+  font-size: var(--ds-font-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.settings-tab + .settings-tab {
+  margin-top: 2px;
+}
+.settings-tab:hover {
+  background: var(--ds-cell-hover);
+}
+.settings-tab[aria-selected="true"] {
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
+  font-weight: 600;
+}
+.settings-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+.settings-pane {
+  padding: 20px 24px 24px;
+}
+.settings-x--corner {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
 .settings-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .settings-title {
-  font-size: var(--ds-font-sm);
+  padding-right: 32px; /* 닫기 버튼 자리 */
+  font-size: 15px;
   font-weight: 600;
   color: var(--ds-text);
 }
@@ -62,8 +127,12 @@
   align-items: center;
   gap: 12px;
 }
+.settings-row--top {
+  align-items: flex-start;
+}
 .settings-cap {
-  width: 36px;
+  flex: none;
+  width: 84px;
   font-size: var(--ds-font-xs);
   color: var(--ds-muted);
 }
@@ -100,13 +169,9 @@
 }
 
 /* live preview */
-.settings-preview-label {
-  margin: 16px 0 6px;
-  font-size: var(--ds-font-xs);
-  color: var(--ds-muted);
-}
 .settings-preview {
   position: relative;
+  width: 180px; /* 주간 화면의 한 칸과 비슷한 크기 */
   height: 88px;
   background: var(--ds-bg);
   border: 1px solid var(--ds-line);
