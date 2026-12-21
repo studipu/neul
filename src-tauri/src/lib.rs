@@ -6,6 +6,7 @@ mod engine;
 mod gcal;
 mod llm;
 mod models;
+mod ollama;
 mod recovery;
 mod time;
 
@@ -381,6 +382,10 @@ pub fn run() {
             commands::llm_status,
             commands::llm_parse,
             commands::llm_commit,
+            ollama::llm_start,
+            ollama::llm_open_download,
+            ollama::llm_pull,
+            ollama::llm_pull_cancel,
             classify::llm_suggest_categories,
             classify::apply_activity_categories,
             gcal::gcal_status,
@@ -399,6 +404,11 @@ pub fn run() {
             autostart_get,
             autostart_set,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                ollama::stop_child();
+            }
+        });
 }

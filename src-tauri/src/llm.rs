@@ -363,6 +363,11 @@ pub struct LlmStatus {
     pub model_installed: bool,
     pub models: Vec<String>,
     pub error: Option<String>,
+    /// 이 컴퓨터에 Ollama 가 있는지(꺼져 있어도 true).
+    pub installed: bool,
+    /// 모델을 받는 중이면 진행 상황, 마지막에 실패했으면 그 이유.
+    pub pulling: Option<crate::ollama::PullProgress>,
+    pub pull_error: Option<String>,
 }
 
 fn agent(settings: &LlmSettings) -> ureq::Agent {
@@ -374,7 +379,7 @@ fn agent(settings: &LlmSettings) -> ureq::Agent {
 }
 
 /// ureq 오류를 사용자에게 보일 문구로.
-fn describe_error(settings: &LlmSettings, err: ureq::Error) -> String {
+pub(crate) fn describe_error(settings: &LlmSettings, err: ureq::Error) -> String {
     match err {
         ureq::Error::Status(code, resp) => {
             let body = resp.into_string().unwrap_or_default();
@@ -415,6 +420,7 @@ fn describe_error(settings: &LlmSettings, err: ureq::Error) -> String {
 
 /// GET /api/tags — 연결 여부와 설치된 모델 목록.
 pub fn status(settings: &LlmSettings) -> LlmStatus {
+    let (pulling, pull_error) = crate::ollama::pull_status();
     let mut st = LlmStatus {
         enabled: settings.enabled,
         reachable: false,
@@ -422,6 +428,9 @@ pub fn status(settings: &LlmSettings) -> LlmStatus {
         model_installed: false,
         models: vec![],
         error: None,
+        installed: crate::ollama::installed(),
+        pulling,
+        pull_error,
     };
     if let Err(e) = ensure_loopback(&settings.base_url) {
         st.error = Some(e);
@@ -431,6 +440,7 @@ pub fn status(settings: &LlmSettings) -> LlmStatus {
     match agent(settings).get(&url).call() {
         Ok(resp) => {
             st.reachable = true;
+            st.installed = true;
             let v: Value = resp.into_json().unwrap_or(Value::Null);
             st.models = v
                 .get("models")

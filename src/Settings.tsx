@@ -26,7 +26,7 @@ const TABS: [SettingsTab, string][] = [
   ["look", "일정 모양"],
   ["category", "카테고리"],
   ["startup", "시작"],
-  ["llm", "로컬 LLM"],
+  ["llm", "AI 입력"],
   ["gcal", "구글 캘린더"],
 ];
 

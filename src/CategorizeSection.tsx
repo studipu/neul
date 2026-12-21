@@ -57,7 +57,7 @@ export function CategorizeSection({ onApplied }: { onApplied?: () => void }) {
   return (
     <div className="cz">
       <div className="settings-row">
-        <span className="llm-help">카테고리가 없는 기존 일정을 LLM이 분류해 제안합니다.</span>
+        <span className="llm-help">카테고리가 없는 기존 일정을 AI가 분류해 제안합니다.</span>
         <button className="llm-check" onClick={suggest} disabled={busy !== null}>
           {busy === "suggest" ? "분류 중…" : "한꺼번에 분류"}
         </button>

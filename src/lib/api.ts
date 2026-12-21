@@ -114,6 +114,25 @@ export function llmParse(text: string): Promise<LlmCandidate[]> {
   return invoke("llm_parse", { text });
 }
 
+/** 꺼져 있는 Ollama 를 켜고 모델을 미리 올려 둔다. 응답할 때까지 기다린다. */
+export function llmStart(): Promise<void> {
+  return invoke("llm_start");
+}
+
+/** Ollama 공식 내려받기 페이지를 브라우저로 연다. */
+export function llmOpenDownload(): Promise<void> {
+  return invoke("llm_open_download");
+}
+
+/** 모델 받기를 뒤에서 시작한다. 진행 상황은 llmStatus().pulling. */
+export function llmPull(): Promise<void> {
+  return invoke("llm_pull");
+}
+
+export function llmPullCancel(): Promise<void> {
+  return invoke("llm_pull_cancel");
+}
+
 /** 확인한 후보 저장(source='llm'). 하나라도 틀리면 아무것도 저장하지 않는다. */
 export function llmCommit(items: LlmCommitItem[]): Promise<EventDto[]> {
   return invoke("llm_commit", { items });

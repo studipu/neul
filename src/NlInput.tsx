@@ -12,7 +12,8 @@ import {
   type Draft,
 } from "./lib/cands";
 import { addDays, formatDuration, fromISO, toISO, WEEKDAY_LABELS, weekdayIndex } from "./lib/time";
-import type { EventDto, LlmStatus } from "./types";
+import { LlmSetup, useLlm } from "./LlmSetup";
+import type { EventDto } from "./types";
 import "./NlInput.css";
 
 interface NlInputProps {
@@ -20,8 +21,6 @@ interface NlInputProps {
   draft: string;
   onDraft: (text: string) => void;
   onClose: () => void;
-  /** 설정 모달 열기(LLM 이 꺼져 있을 때 안내용). */
-  onOpenSettings: () => void;
   /** 저장 직전 — 되돌리기 스냅샷 등. 저장될 일정의 날짜 목록을 받는다. */
   onBeforeSave: (dates: string[]) => Promise<void>;
   /** 저장 후 — 다시 읽고 해당 주로 이동 등. */
@@ -172,33 +171,36 @@ type Phase = "idle" | "parsing" | "saving";
 
 /** 자연어 입력 모달.
    문장 → (Rust) 로컬 LLM → 검증된 후보 목록 → 사용자가 고른 것만 저장(source='llm').
-   LLM 이 꺼져 있거나 Ollama 가 없으면 안내만 하고 앱의 다른 기능에는 영향이 없다. */
-export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave, onSaved }: NlInputProps) {
+   AI 가 준비되지 않았으면 이 창에서 바로 준비하고(LlmSetup),  앱의 다른 기능에는 영향이 없다. */
+export function NlInput({ draft, onDraft, onClose, onBeforeSave, onSaved }: NlInputProps) {
   const [text, setText] = useState(draft);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [cands, setCands] = useState<Draft[] | null>(null);
   const [busy, setBusy] = useState<Busy[]>([]); // 고를 수 있는 날짜들의 기존 일정
-  const [status, setStatus] = useState<LlmStatus | null>(null);
+  const llm = useLlm();
   const [waited, setWaited] = useState(0); // 변환을 기다린 시간(초)
   const taRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const run = useRef(0); // 지금 기다리는 변환의 번호 — 취소하면 늦게 온 답을 버린다
 
-  const checkStatus = () => {
-    setStatus(null);
-    api.llmStatus().then(setStatus).catch(() => setStatus(null));
-  };
-
-  // 열릴 때 연결 상태를 미리 확인(실패해도 입력은 가능 — 변환 시 다시 알려 준다).
+  // 창을 닫으면 기다리던 변환을 버린다.
+  useEffect(
+    () => () => {
+      run.current++;
+    },
+    []
+  );
+  // 준비가 끝나 입력칸이 나타나면 바로 쓸 수 있게 한다.
   useEffect(() => {
-    checkStatus();
+    if (!llm.ready) return;
     const el = taRef.current;
     el?.focus();
     el?.setSelectionRange(el.value.length, el.value.length);
-    return () => {
-      run.current++;
-    };
+  }, [llm.ready]);
+  // 준비하는 동안에도 키 입력이 뒤의 보드로 가지 않게 한다.
+  useEffect(() => {
+    panelRef.current?.focus();
   }, []);
 
   useEffect(() => {
@@ -235,7 +237,7 @@ export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave,
     } catch (e) {
       if (id !== run.current) return;
       setError(String(e)); // 연결 실패·타임아웃·형식 오류 등 — 아무것도 저장되지 않음
-      checkStatus();
+      llm.refresh();
     }
     setPhase("idle");
   };
@@ -277,8 +279,6 @@ export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave,
   const latestSave = useRef(save);
   latestSave.current = save;
 
-  const disabled = status && !status.enabled;
-
   return (
     <div className="settings-overlay" onMouseDown={() => phase === "idle" && onClose()}>
       <div
@@ -287,6 +287,7 @@ export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave,
         role="dialog"
         aria-modal="true"
         aria-label="자연어로 일정 추가"
+        tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           trapTab(e, panelRef.current);
@@ -303,40 +304,8 @@ export function NlInput({ draft, onDraft, onClose, onOpenSettings, onBeforeSave,
           </button>
         </div>
 
-        <div className="nl-status">
-          {status === null ? (
-            <span className="nl-dot" />
-          ) : !status.enabled ? (
-            <span className="nl-dot nl-dot--off" />
-          ) : status.reachable && status.model_installed ? (
-            <span className="nl-dot nl-dot--ok" />
-          ) : (
-            <span className="nl-dot nl-dot--err" />
-          )}
-          {status === null
-            ? "연결 확인 중…"
-            : !status.enabled
-            ? "로컬 LLM이 꺼져 있습니다"
-            : status.reachable && status.model_installed
-            ? `로컬 LLM 연결됨 · ${status.model}`
-            : status.error}
-          {status?.enabled && !(status.reachable && status.model_installed) && (
-            <button className="nl-recheck" onClick={checkStatus}>
-              다시 확인
-            </button>
-          )}
-        </div>
-
-        {disabled ? (
-          <div className="nl-off">
-            <p>
-              “내일 오전에 보고서 1시간”처럼 쓴 문장을 일정으로 바꿔 줍니다. 이 컴퓨터에서
-              도는 AI 프로그램 Ollama가 필요하고, 쓴 문장은 밖으로 나가지 않습니다.
-            </p>
-            <button className="nl-btn nl-btn--primary" onClick={onOpenSettings}>
-              설정 열기
-            </button>
-          </div>
+        {!llm.ready ? (
+          <LlmSetup llm={llm} intro />
         ) : (
           <>
             <textarea

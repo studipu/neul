@@ -1,46 +1,10 @@
 /* 자연어 입력 모달 + 설정의 로컬 LLM 섹션. 디자인 토큰으로 라이트/다크 대응. */
 
+.nl-panel:focus {
+  outline: none;
+}
 .nl-panel {
   width: 560px;
-}
-
-.nl-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--ds-font-xs);
-  color: var(--ds-muted);
-  margin-bottom: 10px;
-}
-.nl-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ds-line-strong);
-  flex: none;
-}
-.nl-dot--ok {
-  background: #3fb37f;
-}
-.nl-dot--err {
-  background: #e5534b;
-}
-.nl-dot--off {
-  background: var(--ds-muted);
-}
-
-.nl-recheck {
-  padding: 2px 8px;
-  border: 1px solid var(--ds-line-strong);
-  border-radius: var(--ds-radius);
-  background: transparent;
-  color: var(--ds-text);
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.nl-recheck:hover {
-  background: var(--ds-surface-hover);
 }
 
 .nl-text {
@@ -99,13 +63,6 @@
 .nl-btn--primary:hover:not(:disabled) {
   background: var(--ds-accent);
   filter: brightness(1.08);
-}
-
-.nl-off p {
-  font-size: var(--ds-font-sm);
-  color: var(--ds-text);
-  line-height: 1.5;
-  margin: 0 0 12px;
 }
 
 .nl-error {
@@ -285,11 +242,6 @@
   color: #d1453d;
   background: color-mix(in srgb, #e5534b 10%, transparent);
 }
-.llm-models {
-  margin-top: 4px;
-  color: var(--ds-muted);
-}
-
 .llm-toggle--off {
   opacity: 0.5;
   cursor: default;
@@ -349,4 +301,13 @@
 .llm-input--date {
   flex: none;
   width: 140px;
+}
+
+.llm-adv summary {
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+  cursor: pointer;
+}
+.llm-adv .settings-row {
+  margin-top: 8px;
 }

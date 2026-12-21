@@ -98,6 +98,11 @@ export interface LlmStatus {
   model_installed: boolean;
   models: string[];
   error: string | null;
+  /** 이 컴퓨터에 Ollama 가 있는지(꺼져 있어도 true) */
+  installed: boolean;
+  /** 모델을 받는 중이면 바이트 수 */
+  pulling: { completed: number; total: number } | null;
+  pull_error: string | null;
 }
 
 /** LLM 이 낸 후보 하나(검증 결과 포함). error 가 있으면 저장 불가. */

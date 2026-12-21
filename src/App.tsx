@@ -1650,7 +1650,7 @@ export default function App() {
 
           <Button
             className="tip"
-            data-tip="자연어로 일정 추가 (로컬 LLM)"
+            data-tip="문장으로 일정 추가 (AI)"
             onClick={() => setNlOpen(true)}
             aria-label="자연어로 일정 추가"
           >
@@ -1825,10 +1825,6 @@ export default function App() {
           onClose={() => {
             setNlOpen(false);
             focusBoard();
-          }}
-          onOpenSettings={() => {
-            setNlOpen(false);
-            setSettingsTab("llm");
           }}
           onBeforeSave={beforeNlSave}
           onSaved={afterNlSave}
