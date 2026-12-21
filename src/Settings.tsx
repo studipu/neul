@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { trapTab } from "./lib/trapTab";
 import "./Settings.css";
 import { LlmSettingsSection } from "./LlmSettingsSection";
 import { StartupSettingsSection } from "./StartupSettingsSection";
@@ -85,25 +86,6 @@ export function Settings({
     document.getElementById(`settings-tab-${TABS[next][0]}`)?.focus();
   };
 
-  // Tab 이 창 안에서 돌게 한다.
-  const trapTab = (e: ReactKeyboardEvent) => {
-    if (e.key !== "Tab" || !panel.current) return;
-    const items = [
-      ...panel.current.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href]"),
-    ].filter(
-      (el) => el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[hidden]")
-    );
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last?.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first?.focus();
-    }
-  };
-
   const panes: Record<SettingsTab, ReactNode> = {
     look: (
       <section className="settings-section">
@@ -164,7 +146,7 @@ export function Settings({
         aria-modal="true"
         aria-label="설정"
         onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={trapTab}
+        onKeyDown={(e) => trapTab(e, panel.current)}
       >
         <div className="settings-nav">
           <h2>설정</h2>

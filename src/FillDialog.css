@@ -1,4 +1,4 @@
-/* 채우기 창. 기본 틀은 settings-panel, 후보 줄은 nl-cand 를 재사용한다. */
+/* 채우기 창. 기본 틀은 settings-panel를 재사용한다. */
 
 .fill-panel {
   width: 560px;
@@ -9,32 +9,80 @@
   gap: 10px;
   margin-bottom: 12px;
 }
+.fill-when {
+  margin-left: 6px;
+  font-size: var(--ds-font-sm);
+  font-weight: 500;
+  color: var(--ds-muted);
+}
 .fill-list {
+  position: relative;
+  max-height: 46vh;
+  overflow: auto;
+}
+.fill-list ul {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 46vh;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+}
+.fill-day {
+  margin: 12px 0 2px;
+  font-size: var(--ds-font-xs);
+  font-weight: 650;
+  color: var(--ds-muted);
+}
+section:first-of-type > .fill-day {
+  margin-top: 4px;
 }
 .fill-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: var(--ds-radius);
+  font-size: var(--ds-font-sm);
+  color: var(--ds-text);
+}
+label.fill-item {
   cursor: pointer;
 }
+label.fill-item:hover {
+  background: var(--ds-surface-hover);
+}
+.fill-item input {
+  margin: 0;
+}
 .fill-item--off {
-  cursor: default;
-  opacity: 0.55;
+  color: var(--ds-muted);
+}
+.fill-all {
+  display: block;
+  margin: 0 0 2px auto;
+  padding: 3px 8px;
+  border: none;
+  border-radius: var(--ds-radius);
+  background: transparent;
+  color: var(--ds-accent);
+  font: inherit;
+  font-size: var(--ds-font-xs);
+  cursor: pointer;
+}
+.fill-all:hover {
+  background: var(--ds-surface-hover);
+}
+.fill-skip {
+  margin-top: 10px;
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+}
+.fill-skip summary {
+  padding: 4px 8px;
+  cursor: pointer;
 }
 .fill-origin {
   font-size: var(--ds-font-xs);
   color: var(--ds-muted);
   white-space: nowrap;
-}
-.fill-why {
-  font-size: var(--ds-font-xs);
-  color: var(--ds-muted);
-  margin-top: 2px;
 }
 .fill-muted {
   font-size: var(--ds-font-sm);

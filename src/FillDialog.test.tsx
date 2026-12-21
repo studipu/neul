@@ -66,9 +66,9 @@ describe("FillDialog", () => {
     const { onApply, user } = setup([ev("2026-12-21", 50, 2, "기존")]);
     await screen.findByText("팀 회의");
     const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
-    expect(boxes).toHaveLength(2);
+    expect(boxes).toHaveLength(1);
     expect(boxes[0].checked).toBe(true);
-    expect(boxes[1].disabled).toBe(true);
+    expect(screen.getByText("겹쳐서 건너뛰는 1개")).toBeTruthy();
     expect(screen.getByText("이미 있는 일정과 겹침")).toBeTruthy();
     expect(screen.getByText(/평소 80%/)).toBeTruthy();
 
@@ -86,28 +86,40 @@ describe("FillDialog", () => {
     expect((screen.getByRole("button", { name: "0개 채우기" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("지난주 그대로 + 이번 주 전체: 날짜를 7일 뒤로 옮긴다", async () => {
+  it("전주 그대로 + 한 주 전체: 날짜를 7일 뒤로 옮긴다", async () => {
     const { onApply, user } = setup();
     await screen.findByText("팀 회의");
-    await user.click(screen.getByRole("button", { name: "지난주 그대로" }));
-    await user.click(screen.getByRole("button", { name: "이번 주 전체" }));
+    await user.click(screen.getByRole("button", { name: "전주 그대로" }));
+    await user.click(screen.getByRole("button", { name: "한 주 전체" }));
     await screen.findByText("운동");
-    expect(screen.getByText(/12\/22 \(화\)/)).toBeTruthy();
+    expect(screen.getByText("화요일 12/22")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "1개 채우기" }));
     const items = (onApply.mock.calls[0] as unknown[])[0] as { date: string; start_block: number; span: number }[];
     expect(items).toMatchObject([{ date: "2026-12-22", start_block: 40, span: 2 }]);
   });
 
-  it("지난주 그대로 + 월요일만: 화요일 기록은 나오지 않는다", async () => {
+  it("전주 그대로 + 월요일만: 화요일 기록은 나오지 않는다", async () => {
     const { user } = setup();
     await screen.findByText("팀 회의");
-    await user.click(screen.getByRole("button", { name: "지난주 그대로" }));
-    await screen.findByText(/지난주 월요일에 기록된 일정이 없습니다/);
+    await user.click(screen.getByRole("button", { name: "전주 그대로" }));
+    await screen.findByText(/전주 월요일에 기록된 일정이 없습니다/);
   });
 
   it("패턴이 없는 요일은 안내 문구를 보여 준다", async () => {
     setup([], 2);
     await screen.findByText(/수요일에 채울 만큼 반복된 패턴이 아직 없습니다/);
+  });
+
+  it("범위를 누르거나 체크를 바꾼 뒤에도 Enter 로 채운다", async () => {
+    const { onApply, user } = setup();
+    await screen.findByText("팀 회의");
+    await user.click(screen.getByRole("button", { name: "한 주 전체" }));
+    await screen.findByText("팀 회의");
+    await user.click(screen.getAllByRole("checkbox")[0]);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
+    const items = (onApply.mock.calls[0] as unknown[])[0] as { label: string }[];
+    expect(items.map((i) => i.label)).toEqual(["점심"]);
   });
 
   it("Enter 로 채우고 Esc 로 닫는다", async () => {

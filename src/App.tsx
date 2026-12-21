@@ -838,9 +838,10 @@ export default function App() {
   };
 
   // 채우기 창(평소 패턴 / 지난주 그대로)에서 고른 일정을 저장한다.
-  // 모두 이번 주 일정이라 되돌리기 한 번으로 통째로 취소된다.
+  // 모두 보고 있는 주의 일정이라 되돌리기 한 번으로 통째로 취소된다.
   const applyFill = async (items: FillItem[]) => {
     pushUndo();
+    let done = 0;
     try {
       for (const it of items) {
         await api.saveEvent({
@@ -851,7 +852,11 @@ export default function App() {
           tags: it.tags,
           source: "autocomplete",
         });
+        done++;
       }
+    } catch (e) {
+      if (!done) throw e;
+      throw new Error(`${items.length}개 중 ${done}개만 채우고 멈췄습니다. ${e}`);
     } finally {
       await reload();
     }
