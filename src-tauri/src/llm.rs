@@ -545,6 +545,23 @@ fn request_clause(
 
 /// 앱이 읽은 시작 시각을 모델이 바꾸지 못하게 한다. 뒤따르는 일정은 그대로 둔다.
 fn pin_start(events: &mut [RawEvent], part: &Clause) {
+    if let Some(end) = part.end {
+        let in_day = |e: &RawEvent, d: Option<&String>| d.is_none_or(|d| &e.date == d);
+        let days: Vec<_> = if part.dates.is_empty() { vec![None] } else { part.dates.iter().map(Some).collect() };
+        for d in days {
+            let total: i64 = events.iter().filter(|e| in_day(e, d)).map(|e| e.duration_minutes).sum();
+            if !(0..=end).contains(&total) {
+                continue;
+            }
+            // 마지막 일정이 그 시각에 끝나도록 앞에서부터 이어 붙인다.
+            let mut at = end - total;
+            for e in events.iter_mut().filter(|e| in_day(e, d)) {
+                e.start = format!("{:02}:{:02}", at / 60, at % 60);
+                at += e.duration_minutes;
+            }
+        }
+        return;
+    }
     let Some(start) = &part.start else { return };
     if part.dates.is_empty() {
         if let Some(e) = events.first_mut() {
@@ -828,6 +845,7 @@ mod tests {
             text: String::new(),
             dates: vec!["2026-12-26".into(), "2026-12-27".into()],
             start: Some("10:00".into()),
+            end: None,
         };
         let mut es = vec![
             raw("2026-12-26", "10:20", 20, "산책"),
@@ -836,6 +854,14 @@ mod tests {
         ];
         pin_start(&mut es, &part);
         assert_eq!(es.iter().map(|e| e.start.as_str()).collect::<Vec<_>>(), ["10:00", "10:40", "10:00"]);
+    }
+
+    #[test]
+    fn work_before_a_time_ends_there() {
+        let part = Clause { text: String::new(), dates: vec![], start: None, end: Some(14 * 60) };
+        let mut es = vec![raw("2026-12-26", "14:00", 10, "출력"), raw("2026-12-26", "14:10", 20, "정리")];
+        pin_start(&mut es, &part);
+        assert_eq!(es.iter().map(|e| e.start.as_str()).collect::<Vec<_>>(), ["13:30", "13:40"]);
     }
 
     /// 실제 Ollama 로 정답과 비교해 보는 수동 채점(기본 제외). 저장은 하지 않는다.
@@ -943,12 +969,26 @@ mod tests {
             ("내일 저녁에 부모님께 전화 20분", &[(24, "19:00", 20, "전화")]),
             ("일요일 4시 카페에서 책 읽기 1시간 10분", &[(27, "16:00", 70, "책")]),
         ];
+        // "전에"를 고치며 정한 문장(결과를 보기 전에 정했다).
+        let before: &[(&str, &[Want])] = &[
+            ("내일 팀 회의 전에 발표 자료 확인 20분", &[(24, "09:40", 20, "자료")]),
+            ("금요일 오후 4시 면접 전에 예상 질문 정리 1시간", &[(25, "15:00", 60, "질문")]),
+            ("내일 점심 전에 은행 업무 30분", &[(24, "11:30", 30, "은행")]),
+            ("모레 3시 병원 가기 전에 서류 챙기기 15분", &[(25, "14:45", 15, "서류")]),
+            ("토요일 6시 저녁 약속 1시간 전에 출발 준비 20분", &[(26, "17:00", 20, "준비")]),
+            ("내일 5시 전까지 보고서 마무리 2시간", &[(24, "15:00", 120, "보고서")]),
+            ("일요일 2시 손님 오기 전에 청소 40분, 7시에 영화 2시간", &[(27, "13:20", 40, "청소"), (27, "19:00", 120, "영화")]),
+            ("다음 주 화요일 10시 수업 전에 예습", &[(29, "09:00", 60, "예습")]),
+            ("내일 9시 출근 전에 스트레칭 10분", &[(24, "08:50", 10, "스트레칭")]),
+            ("내일 저녁 8시 자기 전에 일기 쓰기 10분", &[(24, "20:00", 10, "일기")]),
+        ];
         for (name, cases) in [
             ("기준 문장", cases),
             ("새 문장", fresh),
             ("마지막 문장", last),
             ("나눈 문장", split),
             ("확인 문장", check),
+            ("전에 문장", before),
         ] {
             let (mut right, mut slowest) = (0, 0.0f64);
             for (text, want) in cases {

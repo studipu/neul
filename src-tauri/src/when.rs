@@ -33,7 +33,7 @@ static LENGTH: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?:(\d{1,2})|(한|두|세|네|다섯|여섯|일곱|여덟))\s*시간(?:\s*(\d{1,2})\s*분|\s*(반))?").unwrap()
 });
 static HAS_TIME: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\d|오전|오후|새벽|아침|점심|낮|저녁|밤|정오|지금|끝나|이후|후에|\s후|다음에|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두)\s*시").unwrap()
+    Regex::new(r"\d|오전|오후|새벽|아침|점심|낮|저녁|밤|정오|지금|끝나|이후|후에|\s후|\s직?전에|다음에|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두)\s*시").unwrap()
 });
 
 /// 언제인지 짐작할 말이 하나라도 있는가. 없으면 모델이 시각을 지어낸다("고마워" → 지금).
@@ -136,6 +136,11 @@ pub fn rewrite(text: &str, now: NaiveDateTime, existing: &[Existing]) -> String 
         r"^(?P<label>{alt})(?:\s*식사)?(?:이|가)?\s*(?:끝나고|끝난\s*(?:뒤|후)에?|먹고(?:\s*나서)?|(?:직후|이후|후|뒤)에?)(?:\s|,|$)"
     ))
     .ok();
+    // "팀 회의 전에", "팀 회의 30분 전에" — 이름만 그 일정의 시작 시각으로 바꾼다.
+    let before = Regex::new(&format!(
+        r"^(?P<label>{alt})(?:\s*식사)?\s*(?P<tail>(?:바로\s*)?(?:\d{{1,2}}\s*(?:분|시간(?:\s*반)?)\s*)?직?전(?:에|까지)\s)"
+    ))
+    .ok();
 
     let mut ctx = Ctx { now, date: now.date(), last: None };
     let mut out = String::new();
@@ -158,6 +163,23 @@ pub fn rewrite(text: &str, now: NaiveDateTime, existing: &[Existing]) -> String 
                 out.push_str(&format!("{}에 ", block_to_hhmm(end)));
                 ctx.last = Some((end * BLOCK_MINUTES) as u32);
                 pos += c[0].len();
+                continue;
+            }
+        }
+        // "2시 팀 회의 전에"처럼 시각을 직접 말했으면 그 시각을 쓴다.
+        let timed = CLOCK_END.is_match(&out);
+        if let Some(c) = before.as_ref().filter(|_| at_word && !timed).and_then(|r| r.captures(rest)) {
+            let label = &c["label"];
+            let day = ctx.date.format("%Y-%m-%d").to_string();
+            let start = existing
+                .iter()
+                .filter(|e| e.date == day && e.label.trim() == label)
+                .map(|e| e.start_block)
+                .min()
+                .or((label == "점심").then_some(12 * 60 / BLOCK_MINUTES));
+            if let Some(start) = start {
+                out.push_str(&format!("{} ", block_to_hhmm(start)));
+                pos += c.name("tail").map_or(0, |m| m.start());
                 continue;
             }
         }
@@ -266,9 +288,12 @@ pub struct Clause {
     pub dates: Vec<String>,
     /// 날짜마다 첫 일정이 시작하는 시각. 확실할 때만 있다.
     pub start: Option<String>,
+    /// "2시 회의 전에"처럼 이 시각에 끝나야 하는 조각(하루 안의 분)
+    pub end: Option<i64>,
 }
 
 static CLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b\d{2}:\d{2}").unwrap());
+static CLOCK_END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d{2}:\d{2}(?:에)?\s*$").unwrap());
 static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\d{4}-\d{2}-\d{2})\([월화수목금토일]\)").unwrap());
 /// 시각 바로 앞에 붙은 날짜들: "2026-12-26(토)이랑 2026-12-27(일) "
 static LEAD: LazyLock<Regex> = LazyLock::new(|| {
@@ -278,6 +303,10 @@ static LEAD: LazyLock<Regex> = LazyLock::new(|| {
 static NOT_START: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*(?:까지|이?전|이후|또는|아니면|혹은|이?나\s|~|–|-)").unwrap());
 static BEFORE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s전에").unwrap());
+/// 시각 뒤의 "회의 전에", "회의 30분 전에", "전까지". 기준이 되는 말은 세 낱말까지만 본다.
+static UNTIL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:에\s)?\s*(?P<what>(?:[^\s\d,]+\s+){0,3}?)(?:[^\s\d,]*(?:회의|미팅|수업|식사))?\s*(?:(?P<gap>\d{1,3})분\s*)?[직이]?전(?:에|까지)\s+").unwrap()
+});
 static JOINER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*(?:그리고|그\s*다음에?|그\s*후에?|이어서)?\s*$").unwrap());
 
@@ -288,7 +317,7 @@ pub fn clauses(text: &str) -> Vec<Clause> {
 }
 
 pub fn whole(text: &str) -> Clause {
-    Clause { text: text.trim().into(), dates: vec![], start: None }
+    Clause { text: text.trim().into(), dates: vec![], start: None, end: None }
 }
 
 fn split(text: &str) -> Option<Vec<Clause>> {
@@ -309,7 +338,28 @@ fn split(text: &str) -> Option<Vec<Clause>> {
             let gap = &text[t.end()..n.start()];
             t.end() + LEAD.find(gap).map_or(gap.len(), |m| m.start())
         });
-        let body = &text[t.end()..end];
+        let mut body = &text[t.end()..end];
+        let mut start = (!BEFORE.is_match(body)).then(|| t.as_str().to_string());
+        let mut until = None;
+        // "3시 운동하고 저녁 전에 …"의 '전에'는 이 시각의 것이 아니다.
+        let hit = UNTIL.captures(body).filter(|c| !c["what"].split_whitespace().any(|w| w.ends_with('고')));
+        let cut = hit.is_some();
+        if let Some(c) = hit {
+            let (h, m) = t.as_str().split_once(':')?;
+            let at = h.parse::<i64>().ok()? * 60 + m.parse::<i64>().ok()?;
+            match c.name("gap").and_then(|g| g.as_str().parse::<i64>().ok()) {
+                Some(gap) if gap <= at => start = Some(format!("{:02}:{:02}", (at - gap) / 60, (at - gap) % 60)),
+                Some(_) => return None,
+                None => {
+                    start = None;
+                    until = Some(at);
+                }
+            }
+            body = &body[c[0].len()..];
+        }
+        let shown = start.as_deref().unwrap_or(t.as_str());
+        // 기준이 되는 말을 떼어 내면 시각과 활동 이름이 붙으므로 띄어 준다.
+        let space = if cut { " " } else { "" };
         if NOT_START.is_match(body)
             || DATE.is_match(body)
             || body.chars().filter(|c| c.is_alphabetic()).count() < 2
@@ -321,9 +371,10 @@ fn split(text: &str) -> Option<Vec<Clause>> {
             return None;
         }
         out.push(Clause {
-            text: format!("{lead}{}{}", t.as_str(), body.trim_end_matches([',', ' ', '\n'])),
+            text: format!("{lead}{shown}{space}{}", body.trim_end_matches([',', ' ', '\n'])),
             dates: DATE.captures_iter(lead).map(|c| c[1].to_string()).collect(),
-            start: (!BEFORE.is_match(body)).then(|| t.as_str().to_string()),
+            start,
+            end: until,
         });
     }
     (!out.is_empty()).then_some(out)
@@ -440,7 +491,33 @@ mod tests {
         ] {
             assert_eq!(clauses(&run(t)), [whole(&run(t))], "{t}");
         }
-        assert_eq!(clauses(&run("내일 3시 회의 전에 자료 준비"))[0].start, None);
+    }
+
+    #[test]
+    fn before_a_time() {
+        let day = "2026-12-24(목)";
+        for (t, text, start, end) in [
+            ("내일 2시 회의 전에 자료 출력 10분", "14:00 자료 출력 10분", None, Some(840)),
+            ("내일 3시 전까지 보고서", "15:00 보고서", None, Some(900)),
+            ("내일 팀 회의 전에 자료 준비", "10:00 자료 준비", None, Some(600)),
+            ("내일 2시 팀 회의 전에 자료 준비", "14:00 자료 준비", None, Some(840)),
+            ("내일 점심 먹기 전에 산책", "점심 먹기 전에 산책", None, None),
+            ("내일 점심 전에 산책", "12:00 산책", None, Some(720)),
+            ("내일 팀 회의 30분 전에 출발", "09:30 출발", Some("09:30"), None),
+            ("내일 3시 병원 1시간 전에 출발", "14:00 출발", Some("14:00"), None),
+        ] {
+            let c = clauses(&run(t));
+            assert_eq!(c.len(), 1, "{t}");
+            assert_eq!(
+                (c[0].text.as_str(), c[0].start.as_deref(), c[0].end),
+                (format!("{day} {text}").as_str(), start, end),
+                "{t}"
+            );
+        }
+        // 다른 일의 "전에"는 건드리지 않는다
+        let c = clauses(&run("내일 3시 운동하고 저녁 전에 청소"));
+        assert_eq!((c[0].start.as_deref(), c[0].end), (None, None));
+        assert!(has_time("팀 회의 전에 자료 준비"));
     }
 
     #[test]
