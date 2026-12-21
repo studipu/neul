@@ -41,7 +41,7 @@ it("기존 일정, 고른 앞 후보와 겹치면 막고 옮기면 풀린다", (
   const lunch = [{ date: "2026-12-23", start_block: 144, span: 12, label: "점심" }];
   expect(checkDrafts([d("12:00", "12:30")], lunch)[0]).toBe("이미 있는 일정과 겹칩니다: 12:00–13:00 점심");
   expect(checkDrafts([withStart(d("12:00", "12:30"), "13:00")], lunch)).toEqual([null]);
-  expect(checkDrafts([d("09:00", "10:00"), d("09:30", "10:30")], [])[1]).toMatch(/위 후보와/);
+  expect(checkDrafts([d("09:00", "10:00"), d("09:30", "10:30")], [])[1]).toMatch(/위 항목과/);
   expect(checkDrafts([d("09:00", "10:00", { on: false }), d("09:30", "10:30")], [])).toEqual([null, null]);
   expect(checkDrafts([d("10:00", "10:00"), d("10:00", "11:00", { label: " " })], [])).toEqual([
     "끝 시각이 시작보다 늦어야 합니다", "이름을 적으세요",

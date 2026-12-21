@@ -46,6 +46,8 @@ import { FillDialog } from "./FillDialog";
 import { EventMenu } from "./EventMenu";
 import { MonthView } from "./MonthView";
 import { NotePopover } from "./NotePopover";
+import { FirstRun } from "./FirstRun";
+import { RoutineDialog, routineWeek } from "./RoutineDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { addMonths, firstOfMonth, inMonth, monthGrid } from "./lib/month";
 import { categoryTotals } from "./lib/palette";
@@ -248,6 +250,24 @@ export default function App() {
   // 자연어 입력(로컬 LLM, 선택 기능) 모달
   const [nlOpen, setNlOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
+  const [routineOpen, setRoutineOpen] = useState(false);
+  // 첫 사용 안내: 일정을 한 번도 적은 적이 없으면 start, 첫 일정을 적고 나면 learned.
+  const [intro, setIntro] = useState<"start" | "learned" | null>(null);
+  useEffect(() => {
+    if (localStorage.getItem("introDone")) return;
+    api
+      .listActivities()
+      .then((a) => a.length === 0 && setIntro("start"))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (events.length > 0) setIntro((v) => (v === "start" ? "learned" : v));
+  }, [events]);
+  const endIntro = () => {
+    localStorage.setItem("introDone", "1");
+    setIntro(null);
+    focusBoard();
+  };
   const [keysOpen, setKeysOpen] = useState(false);
   const savedAlign = (() => {
     try {
@@ -1730,6 +1750,18 @@ export default function App() {
         />
       )}
 
+      {intro && view === "week" && !editing && (
+        <FirstRun
+          step={intro}
+          onRoutine={() => {
+            setWeekStart(routineWeek(new Date()));
+            setRoutineOpen(true);
+          }}
+          onSentence={() => setNlOpen(true)}
+          onClose={endIntro}
+        />
+      )}
+
       <HelpBar>
         {legend.length > 0 && (
           <div className="cat-legend" aria-label="카테고리별 시간">
@@ -1813,6 +1845,17 @@ export default function App() {
           events={events}
           onClose={() => {
             setFillOpen(false);
+            focusBoard();
+          }}
+          onApply={applyFill}
+        />
+      )}
+      {routineOpen && (
+        <RoutineDialog
+          days={days}
+          events={events}
+          onClose={() => {
+            setRoutineOpen(false);
             focusBoard();
           }}
           onApply={applyFill}

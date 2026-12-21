@@ -104,7 +104,7 @@ export function checkDrafts(drafts: Draft[], busy: Busy[]): (string | null)[] {
     const old = hit(busy);
     if (old) return `이미 있는 일정과 겹칩니다: ${name(old)}`;
     const other = hit(taken);
-    if (other) return `위 후보와 겹칩니다: ${name(other)}`;
+    if (other) return `위 항목과 겹칩니다: ${name(other)}`;
     if (d.on) taken.push(me);
     return null;
   });

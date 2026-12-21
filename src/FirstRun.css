@@ -1,0 +1,68 @@
+.first-run {
+  position: fixed;
+  left: 50%;
+  bottom: 60px;
+  z-index: 40;
+  width: 400px;
+  max-width: calc(100vw - 32px);
+  padding: 16px;
+  transform: translateX(-50%);
+  background: var(--ds-panel);
+  border: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+  color: var(--ds-text);
+}
+.first-run h2 {
+  margin: 0 28px 6px 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+.first-run p {
+  margin: 0 0 14px;
+  font-size: var(--ds-font-sm);
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.first-run__actions {
+  display: flex;
+  gap: 8px;
+}
+.first-run__x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--ds-radius);
+  background: transparent;
+  color: var(--ds-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.first-run__x:hover {
+  background: var(--ds-surface-hover);
+  color: var(--ds-text);
+}
+
+/* 평소 하루 창 */
+.routine-add {
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--ds-radius);
+  background: transparent;
+  color: var(--ds-accent);
+  font: inherit;
+  font-size: var(--ds-font-xs);
+  cursor: pointer;
+}
+.routine-add:hover {
+  background: var(--ds-surface-hover);
+}
+.routine-help {
+  margin: 0 0 12px;
+  font-size: var(--ds-font-sm);
+  line-height: 1.55;
+  color: var(--ds-text);
+  word-break: keep-all;
+}
