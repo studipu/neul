@@ -165,7 +165,16 @@ export function restoreBackup(name: string): Promise<void> {
   return invoke("restore_backup", { name });
 }
 
-export function openFolder(which: "data" | "backups" | "logs"): Promise<void> {
+export function backupNow(): Promise<void> {
+  return invoke("backup_now");
+}
+
+/** 모든 일정을 다운로드 폴더에 파일로 만든다. */
+export function exportEvents(format: "csv" | "ics"): Promise<{ name: string; count: number }> {
+  return invoke("export_events", { format });
+}
+
+export function openFolder(which: "data" | "backups" | "logs" | "downloads"): Promise<void> {
   return invoke("open_folder", { which });
 }
 

@@ -140,7 +140,7 @@ export interface StartupStatus {
 
 export interface BackupInfo {
   name: string;
-  kind: "daily" | "migration";
+  kind: "daily" | "migration" | "manual" | "before_restore";
   size: number;
   /** epoch ms */
   modified: number;

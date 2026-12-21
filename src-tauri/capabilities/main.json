@@ -42,6 +42,8 @@
     "allow-restore-backup",
     "allow-open-folder",
     "allow-restart-app",
+    "allow-export-events",
+    "allow-backup-now",
     "allow-toggle-widget-window",
     "allow-client-log",
     "allow-autostart-get",

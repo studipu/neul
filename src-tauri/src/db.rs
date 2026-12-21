@@ -229,7 +229,7 @@ fn migrate_15min_to_5min(conn: &Connection) -> rusqlite::Result<()> {
 /// v2 -> v3: events.important 가 없으면 추가한다(예전 앱은 시작할 때마다 ALTER 를 시도했다).
 /// v5 -> v6: 구글 캘린더 보낸 기록 표. init_schema 가 이미 만들므로 확인만 한다
 /// (일정 데이터는 건드리지 않는다).
-fn ensure_gcal_map(conn: &Connection) -> rusqlite::Result<()> {
+pub fn ensure_gcal_map(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS gcal_map (
             event_id TEXT PRIMARY KEY, gcal_id TEXT NOT NULL,
@@ -332,7 +332,7 @@ pub fn prune_daily_backups(dir: &Path) -> Result<Vec<String>, String> {
 #[derive(Debug, Clone, Serialize)]
 pub struct BackupInfo {
     pub name: String,
-    /// "daily" | "migration"
+    /// "daily" | "migration" | "manual" | "before_restore"
     pub kind: &'static str,
     pub size: u64,
     /// 수정 시각(epoch ms)
@@ -342,6 +342,10 @@ pub struct BackupInfo {
 fn backup_kind(name: &str) -> Option<&'static str> {
     if parse_daily(name).is_some() {
         Some("daily")
+    } else if name.ends_with(".db") && name.starts_with("schedule.manual-backup-") {
+        Some("manual")
+    } else if name.ends_with(".db") && name.starts_with("schedule.before-restore-backup-") {
+        Some("before_restore")
     } else if name.ends_with(".db") && name.contains("-backup-") {
         Some("migration")
     } else {

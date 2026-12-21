@@ -9,6 +9,7 @@ mod models;
 mod ollama;
 mod recovery;
 mod time;
+mod transfer;
 mod when;
 
 use commands::AppState;
@@ -77,10 +78,13 @@ fn show_main_window(app: tauri::AppHandle) {
     show_main(&app);
 }
 
-/// 오늘 일일 백업을 별도 연결로 만든다(시작을 늦추지 않게). 실패해도 앱은 계속 돈다.
+/// 일일 백업을 별도 연결로 만든다(시작을 늦추지 않게). 실패해도 앱은 계속 돈다.
+/// 메뉴 막대에 며칠씩 켜 두는 앱이라 한 시간마다 날짜가 바뀌었는지 본다.
 fn spawn_daily_backup(db_path: std::path::PathBuf, backup_dir: std::path::PathBuf) {
-    std::thread::spawn(move || {
-        let res = rusqlite::Connection::open(&db_path)
+    // 파일이 없을 때 빈 DB를 만들지 않도록 CREATE 는 빼고 연다.
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE;
+    std::thread::spawn(move || loop {
+        let res = rusqlite::Connection::open_with_flags(&db_path, flags)
             .map_err(|e| e.to_string())
             .and_then(|c| db::daily_backup(&c, &backup_dir, chrono::Local::now().date_naive()));
         match res {
@@ -88,6 +92,7 @@ fn spawn_daily_backup(db_path: std::path::PathBuf, backup_dir: std::path::PathBu
             Ok(None) => {}
             Err(e) => log::warn!("일일 백업 실패: {e}"),
         }
+        std::thread::sleep(std::time::Duration::from_secs(3600));
     });
 }
 
@@ -399,6 +404,8 @@ pub fn run() {
             recovery::restore_backup,
             recovery::open_folder,
             recovery::restart_app,
+            transfer::export_events,
+            transfer::backup_now,
             toggle_widget_window,
             show_main_window,
             client_log,

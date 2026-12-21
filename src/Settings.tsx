@@ -4,6 +4,7 @@ import "./Settings.css";
 import { LlmSettingsSection } from "./LlmSettingsSection";
 import { StartupSettingsSection } from "./StartupSettingsSection";
 import { CategorySettingsSection } from "./CategorySettingsSection";
+import { DataSettingsSection } from "./DataSettingsSection";
 import { GcalSettingsSection } from "./GcalSettingsSection";
 
 export type AlignH = "left" | "center" | "right";
@@ -20,12 +21,13 @@ const V_OPTS: [AlignV, string][] = [
   ["bottom", "아래"],
 ];
 
-export type SettingsTab = "look" | "category" | "startup" | "llm" | "gcal";
+export type SettingsTab = "look" | "category" | "startup" | "data" | "llm" | "gcal";
 
 const TABS: [SettingsTab, string][] = [
   ["look", "일정 모양"],
   ["category", "카테고리"],
   ["startup", "시작"],
+  ["data", "데이터"],
   ["llm", "AI 입력"],
   ["gcal", "구글 캘린더"],
 ];
@@ -133,6 +135,7 @@ export function Settings({
     ),
     category: <CategorySettingsSection onChanged={onCategoriesChanged} />,
     startup: <StartupSettingsSection />,
+    data: <DataSettingsSection />,
     llm: <LlmSettingsSection onCategoriesChanged={onCategoriesChanged} />,
     gcal: <GcalSettingsSection />,
   };

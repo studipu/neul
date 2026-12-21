@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "./ui";
 import * as api from "./lib/api";
+import { BACKUP_KIND, fmtSize, fmtTime } from "./lib/backup";
 import type { BackupInfo, OpenError, StartupStatus } from "./types";
 import "./Recovery.css";
 
@@ -25,18 +26,6 @@ function describe(err: OpenError): { title: string; body: string } {
         body: "디스크 공간이나 폴더 권한 문제일 수 있습니다. 원인을 해결한 뒤 다시 시도하거나, 백업으로 되돌릴 수 있습니다.",
       };
   }
-}
-
-function fmtSize(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function fmtTime(ms: number): string {
-  const d = new Date(ms);
-  const p = (x: number) => String(x).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 export function Recovery({ status }: { status: StartupStatus }) {
@@ -116,7 +105,7 @@ export function Recovery({ status }: { status: StartupStatus }) {
                       />
                       <span className="rc-item-time">{fmtTime(b.modified)}</span>
                       <span className="rc-item-kind">
-                        {b.kind === "daily" ? "자동 백업" : "업데이트 전 백업"}
+                        {BACKUP_KIND[b.kind]}
                       </span>
                       <span className="rc-item-size">{fmtSize(b.size)}</span>
                     </label>

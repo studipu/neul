@@ -31,7 +31,7 @@ const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const REVOKE_URL: &str = "https://oauth2.googleapis.com/revoke";
 const API: &str = "https://www.googleapis.com/calendar/v3";
 
-const SETTINGS_KEY: &str = "gcal_settings";
+pub const SETTINGS_KEY: &str = "gcal_settings";
 const KEYRING_SERVICE: &str = "com.seungu.scheduleagent.gcal";
 const KEY_SECRET: &str = "client_secret";
 const KEY_REFRESH: &str = "refresh_token";
@@ -478,6 +478,10 @@ fn delete_event(token: &str, cal: &str, gid: &str) -> Result<(), ApiErr> {
 // ── 동기화 ──────────────────────────────────────────────────────
 
 static SYNCING: AtomicBool = AtomicBool::new(false);
+
+pub fn is_syncing() -> bool {
+    SYNCING.load(Ordering::SeqCst)
+}
 
 fn with_db<T>(app: &tauri::AppHandle, f: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
     let state = app.state::<AppState>();

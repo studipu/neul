@@ -7,7 +7,7 @@
 use crate::db::{self, BackupInfo, OpenError};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use tauri::State;
+use tauri::{Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 /// 앱이 쓰는 파일 위치.
@@ -62,8 +62,9 @@ pub fn list_backups(paths: State<'_, AppPaths>) -> Vec<BackupInfo> {
     db::list_backups(&paths.backup_dirs())
 }
 
-/// 복구 모드에서만: 고른 백업으로 DB를 되돌리고 앱을 다시 시작한다.
-/// 지금 DB 파일은 `schedule.broken-<시각>.db` 로 옮겨 둔다.
+/// 고른 백업으로 DB를 되돌리고 앱을 다시 시작한다.
+/// 평소에는 지금 상태를 백업해 두고 내용을 바꾼다(transfer.rs).
+/// 복구 모드에서는 지금 DB 파일을 `schedule.broken-<시각>.db` 로 옮겨 둔다.
 #[tauri::command]
 pub fn restore_backup(
     app: tauri::AppHandle,
@@ -72,7 +73,19 @@ pub fn restore_backup(
     name: String,
 ) -> Result<(), String> {
     match &startup.error {
-        None => return Err("앱이 DB를 쓰는 중에는 복원할 수 없습니다".into()),
+        None => {
+            let backup = db::find_backup(&paths.backup_dirs(), &name)
+                .ok_or_else(|| format!("백업을 찾을 수 없습니다: {name}"))?;
+            let state = app.state::<crate::commands::AppState>();
+            // 다시 시작할 때까지 잠가 두어 다른 작업이 되돌린 DB를 건드리지 않게 한다.
+            let mut conn = state.db.lock().map_err(|e| e.to_string())?;
+            if crate::gcal::is_syncing() {
+                return Err("구글 캘린더로 보내는 중입니다. 잠시 뒤 다시 시도하세요".into());
+            }
+            crate::transfer::restore_open(&mut conn, &backup, &paths.backup_dir)?;
+            log::info!("백업 {name} 으로 되돌림");
+            app.restart();
+        }
         Some(OpenError::TooNew { .. }) => {
             return Err("더 새로운 버전의 데이터입니다. 백업으로 되돌리면 최근 기록을 잃으니, 최신 버전의 앱을 설치하세요".into())
         }
@@ -94,6 +107,7 @@ pub fn open_folder(app: tauri::AppHandle, paths: State<'_, AppPaths>, which: Str
     let dir = match which.as_str() {
         "data" => paths.data_dir.clone(),
         "backups" => paths.backup_dir.clone(),
+        "downloads" => app.path().download_dir().map_err(|e| e.to_string())?,
         "logs" => paths.log_dir.clone().ok_or("로그 폴더를 알 수 없습니다")?,
         _ => return Err(format!("알 수 없는 폴더: {which}")),
     };
