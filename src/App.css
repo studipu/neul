@@ -107,34 +107,52 @@
   opacity: 1;
 }
 
-/* ── 요일 메모 셀(헤더 아래, 내용만큼 1~3줄로 늘어난다) ──────── */
-.daynote-cell {
+/* ── 하루 메모 ─────────────────────────────────────────────
+   있는 메모만 두 줄까지 보이고, 쓰기 버튼은 오늘이거나 올렸을 때만 보인다. */
+.note-line {
   display: block;
   width: 100%;
-  height: 22px; /* 한 줄. 실제 높이는 DayNoteCell 이 내용에 맞춘다 */
-  max-height: 54px;
-  resize: none;
-  background: transparent;
+  padding: 3px 6px;
   border: none;
-  outline: none;
+  border-radius: var(--ds-radius);
+  background: transparent;
   color: var(--ds-text);
-  font-family: inherit;
+  font: inherit;
   font-size: var(--ds-font-xs);
   line-height: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.note-line span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: pre-line;
   word-break: keep-all;
-  padding: 3px 5px;
+  overflow-wrap: anywhere;
+}
+.note-line:hover {
+  background: var(--ds-surface-hover);
+}
+.note-add {
+  display: inline-flex;
+  padding: 4px;
+  border: none;
   border-radius: var(--ds-radius);
-  transition: background 0.12s;
-}
-.daynote-cell::placeholder {
+  background: transparent;
   color: var(--ds-muted);
+  cursor: pointer;
+  opacity: 0;
 }
-.daynote-cell:hover {
-  background: var(--ds-cell-hover);
+.ds-day-head:hover .note-add,
+.ds-day-head--today .note-add,
+.note-add:focus-visible {
+  opacity: 1;
 }
-.daynote-cell:focus {
-  background: var(--ds-panel-2);
-  box-shadow: inset 0 0 0 1px var(--ds-accent);
+.note-add:hover {
+  background: var(--ds-surface-hover);
+  color: var(--ds-text);
 }
 
 /* 한 줄 단위(5분/15분/30분/1시간) — 상단바용으로 조금 작게 */

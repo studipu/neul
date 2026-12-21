@@ -1,0 +1,43 @@
+.note-pop {
+  position: fixed;
+  z-index: 60;
+  padding: 12px;
+  background: var(--ds-panel);
+  border: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+}
+.note-pop__title {
+  font-size: var(--ds-font-sm);
+  font-weight: 650;
+}
+.note-pop__text {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  max-height: 260px;
+  margin: 8px 0 10px;
+  padding: 0;
+  resize: none;
+  border: none;
+  outline: none; /* 메모지 자체가 포커스 표시다 */
+  background: transparent;
+  color: var(--ds-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.note-pop__text::placeholder {
+  color: var(--ds-muted);
+}
+.note-pop__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ds-font-xs);
+  color: var(--ds-muted);
+}
+.note-pop__err {
+  color: var(--ds-danger);
+}

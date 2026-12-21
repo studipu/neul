@@ -5,12 +5,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { EventDto } from "./types";
 import { byDate, inMonth, monthGrid } from "./lib/month";
 import { blockToTime, formatDuration, toISO, WEEKDAY_LABELS } from "./lib/time";
-import { StarIcon } from "./icons";
+import { MemoIcon, StarIcon } from "./icons";
 import "./MonthView.css";
 
 export interface MonthViewProps {
   month: Date;
   events: EventDto[];
+  /** 날짜(ISO)별 메모 — 첫 줄만 보여 준다. */
+  notes?: Record<string, string>;
   todayISO: string;
   /** 처음 포커스를 둘 날짜(ISO). 없으면 오늘, 오늘이 다른 달이면 1일. */
   focusISO?: string;
@@ -22,6 +24,7 @@ export interface MonthViewProps {
 export function MonthView({
   month,
   events,
+  notes = {},
   todayISO,
   focusISO,
   onPickDay,
@@ -74,7 +77,9 @@ export function MonthView({
           const iso = toISO(d);
           const list = groups.get(iso) ?? [];
           const total = list.reduce((s, e) => s + e.span, 0);
-          const shown = list.slice(0, maxPerDay);
+          const note = notes[iso]?.split("\n")[0];
+          // 메모가 한 줄을 쓰므로 일정은 그만큼 덜 보인다.
+          const shown = list.slice(0, note ? maxPerDay - 1 : maxPerDay);
           const more = list.length - shown.length;
           const out = !inMonth(iso, month);
           return (
@@ -94,7 +99,7 @@ export function MonthView({
               }
               aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일, 일정 ${list.length}개${
                 total ? `, ${formatDuration(total)}` : ""
-              }`}
+              }${note ? `, 메모: ${note}` : ""}`}
               onFocus={() => setFocus(i)}
               onClick={() => onPickDay(d)}
             >
@@ -103,6 +108,12 @@ export function MonthView({
                 {total > 0 && <span className="month__total">{formatDuration(total)}</span>}
               </span>
               <span className="month__list">
+                {note && (
+                  <span className="month__ev month__note" title={notes[iso]}>
+                    <MemoIcon size={12} />
+                    <span className="month__label">{note}</span>
+                  </span>
+                )}
                 {shown.map((e) => (
                   <span key={e.id} className="month__ev" title={`${blockToTime(e.start_block)} ${e.label}`}>
                     <span

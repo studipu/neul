@@ -46,6 +46,22 @@ describe("MonthView", () => {
     expect(tue.textContent).not.toContain("일5");
   });
 
+  it("메모 첫 줄을 보여 주고 그만큼 일정을 줄인다", () => {
+    render(
+      <MonthView
+        month={new Date(2026, 11, 1)}
+        events={events}
+        notes={{ "2026-12-22": "초안 마감\n오후 3시" }}
+        todayISO="2026-12-20"
+        onPickDay={() => {}}
+      />
+    );
+    const tue = screen.getByRole("gridcell", { name: /12월 22일.*메모: 초안 마감/ });
+    expect(tue.textContent).toContain("초안 마감");
+    expect(tue.textContent).not.toContain("오후 3시");
+    expect(tue.textContent).toContain("+2개");
+  });
+
   it("클릭·방향키·Enter로 날짜를 고른다", async () => {
     const onPick = vi.fn();
     render(

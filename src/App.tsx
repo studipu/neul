@@ -45,6 +45,7 @@ import { NlInput } from "./NlInput";
 import { FillDialog } from "./FillDialog";
 import { EventMenu } from "./EventMenu";
 import { MonthView } from "./MonthView";
+import { NotePopover } from "./NotePopover";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { addMonths, firstOfMonth, inMonth, monthGrid } from "./lib/month";
 import { categoryTotals } from "./lib/palette";
@@ -204,11 +205,10 @@ export default function App() {
   const [weekStart, setWeekStart] = useState<Date>(() => mondayOf(new Date()));
   const [events, setEvents] = useState<EventDto[]>([]);
   const [categories, setCategories] = useState<CategoryDto[]>([]);
-  // 날짜별 메모(ISO 날짜 키) + 메모 행 표시 여부(토글, 기본 표시)
+  // 이번 주의 날짜별 메모(ISO 날짜 키)와 열려 있는 메모지
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const [showNotes, setShowNotes] = useState<boolean>(
-    () => localStorage.getItem("showNotes") !== "false"
-  );
+  const [noteAt, setNoteAt] = useState<{ iso: string; x: number; y: number } | null>(null);
+  const [monthNotes, setMonthNotes] = useState<Record<string, string>>({});
   // 시작할 때는 오늘의 지금 칸을 고른다(보이는 시간대 밖이면 가까운 끝).
   const [selected, setSelected] = useState<Selected>(() => {
     const d = new Date();
@@ -365,6 +365,12 @@ export default function App() {
     api
       .getRange(toISO(g[0]), toISO(g[g.length - 1]))
       .then((evs) => alive && setMonthEvents(evs))
+      .catch(() => {});
+    // 메모 조회는 주 단위라 보이는 주마다 부른다(4~6번).
+    Promise.all(g.filter((_, i) => i % 7 === 0).map((d) => api.getDayNotes(toISO(d))))
+      .then((ws) => {
+        if (alive) setMonthNotes(Object.fromEntries(ws.flat().map((n) => [n.date, n.text])));
+      })
       .catch(() => {});
     return () => {
       alive = false;
@@ -787,22 +793,24 @@ export default function App() {
     focusBoard();
   };
 
-  // 날짜 메모 저장(포커스 잃을 때). reload 없이 로컬 상태만 갱신해 입력 흐름을 안 끊는다.
+  // 날짜 메모 저장(메모지가 부른다). reload 없이 로컬 상태만 갱신해 입력 흐름을 안 끊는다.
   const saveNoteText = async (iso: string, text: string) => {
     await api.saveDayNote({ date: iso, text });
     setNotes((n) => {
       const m = { ...n };
-      if (text.trim()) m[iso] = text;
+      if (text.trim()) m[iso] = text.trim();
       else delete m[iso];
       return m;
     });
   };
 
-  const toggleNotes = () => {
-    setShowNotes((v) => {
-      localStorage.setItem("showNotes", String(!v));
-      return !v;
-    });
+
+  // 메모지는 그 요일 머리글 바로 아래(미리보기 자리)에 연다.
+  const openNote = (col: number) => {
+    const head = boardRef.current?.querySelectorAll(".ds-day-head")[col];
+    if (!head) return;
+    const r = head.getBoundingClientRect();
+    setNoteAt({ iso: toISO(days[col]), x: r.left, y: r.bottom });
   };
 
   // 선택 범위에 걸친 일정을 모두 지운다(엑셀에서 범위를 잡고 Delete 하는 것과 동일).
@@ -1242,6 +1250,11 @@ export default function App() {
         pasteHere();
         return;
       }
+      if (k === "Enter") {
+        e.preventDefault();
+        openNote(selected.col);
+        return;
+      }
       if (c === "/" || e.code === "Slash") {
         e.preventDefault();
         setKeysOpen(true);
@@ -1449,19 +1462,34 @@ export default function App() {
     label: WEEKDAY_LABELS[col],
     sub: d.getDate(),
     isToday: toISO(d) === todayISO,
+    action: notes[toISO(d)] ? undefined : (
+      <button
+        type="button"
+        className="note-add"
+        title="메모 쓰기"
+        aria-label={`${fmtMD(d)} 메모 쓰기`}
+        onClick={() => openNote(col)}
+      >
+        <MemoIcon size={14} />
+      </button>
+    ),
   }));
 
-  // 헤더 아래 메모 행 — 토글이 켜져 있으면 요일마다 메모 셀(1~3줄).
-  const noteCells = showNotes
-    ? days.map((d) => {
-        const iso = toISO(d);
-        return (
-          <DayNoteCell
-            key={iso}
-            initial={notes[iso] ?? ""}
-            onSave={(t) => saveNoteText(iso, t)}
-          />
-        );
+  // 머리글 아래 메모 줄 — 이번 주에 메모가 있을 때만 생기고, 있는 날만 채운다.
+  const noteCells = days.some((d) => notes[toISO(d)])
+    ? days.map((d, col) => {
+        const text = notes[toISO(d)];
+        return text ? (
+          <button
+            key={col}
+            type="button"
+            className="note-line"
+            aria-label={`${fmtMD(d)} 메모: ${text}`}
+            onClick={() => openNote(col)}
+          >
+            <span>{text}</span>
+          </button>
+        ) : null;
       })
     : undefined;
 
@@ -1537,16 +1565,6 @@ export default function App() {
             aria-label="위젯 열기/닫기"
           >
             <WidgetIcon />
-          </Button>
-          <Button
-            icon
-            className={"tip" + (showNotes ? " is-on" : "")}
-            data-tip={showNotes ? "메모 숨기기" : "메모 보이기"}
-            onClick={toggleNotes}
-            aria-label="메모 표시"
-            aria-pressed={showNotes}
-          >
-            <MemoIcon />
           </Button>
           {view === "week" && (
             <div className="seg unit-seg" role="group" aria-label="한 줄 단위">
@@ -1628,6 +1646,7 @@ export default function App() {
         <MonthView
           month={month}
           events={monthEvents}
+          notes={monthNotes}
           todayISO={todayISO}
           focusISO={inMonth(toISO(days[selected.col]), month) ? toISO(days[selected.col]) : undefined}
           onPickDay={pickDay}
@@ -1701,6 +1720,21 @@ export default function App() {
           </button>
         </div>
       </HelpBar>
+
+      {noteAt && (
+        <NotePopover
+          key={noteAt.iso}
+          title={`${fmtMD(fromISO(noteAt.iso))} ${WEEKDAY_LABELS[weekdayIndex(fromISO(noteAt.iso))]}요일`}
+          initial={notes[noteAt.iso] ?? ""}
+          x={noteAt.x}
+          y={noteAt.y}
+          onSave={(t) => saveNoteText(noteAt.iso, t)}
+          onClose={() => {
+            setNoteAt(null);
+            focusBoard();
+          }}
+        />
+      )}
 
       {keysOpen && (
         <ShortcutsDialog
@@ -1784,53 +1818,5 @@ export default function App() {
       )}
 
     </div>
-  );
-}
-
-// ── 요일 메모 셀(헤더 아래, 내용만큼 1~3줄로 늘어나는 인라인 에디터) ──
-function DayNoteCell({
-  initial,
-  onSave,
-}: {
-  initial: string;
-  onSave: (text: string) => void;
-}) {
-  const [text, setText] = useState(initial);
-  // 비동기 로드/주 이동으로 initial이 바뀌면 반영(입력 중엔 initial이 안 바뀌므로 안전).
-  useEffect(() => {
-    setText(initial);
-  }, [initial]);
-  // 내용 높이에 맞춘다(최대 3줄은 CSS max-height). 열 폭이 바뀌면 다시 잰다.
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const fit = () => {
-      el.style.height = "";
-      if (el.value) el.style.height = `${el.scrollHeight}px`;
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [text]);
-  return (
-    <textarea
-      ref={ref}
-      className="daynote-cell"
-      rows={1}
-      value={text}
-      placeholder="중요 사항…"
-      onChange={(e) => setText(e.currentTarget.value)}
-      onBlur={() => {
-        if (text !== initial) onSave(text);
-      }}
-      onKeyDown={(e) => {
-        // 보드 단축키로 전파되지 않게(입력 그대로 유지)
-        e.stopPropagation();
-        if (e.key === "Escape") {
-          e.currentTarget.blur();
-        }
-      }}
-    />
   );
 }

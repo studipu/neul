@@ -179,7 +179,10 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
         <div className="ds-grid-notes" style={gridCols}>
           <div className="ds-notes-gutter" />
           {noteCells.map((cell, col) => (
-            <div key={col} className="ds-notes-cell">
+            <div
+              key={col}
+              className={"ds-notes-cell" + (columns[col]?.isToday ? " ds-notes-cell--today" : "")}
+            >
               {cell}
             </div>
           ))}

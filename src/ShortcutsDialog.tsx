@@ -32,6 +32,7 @@ const GROUPS: { title: string; rows: [string[], string][] }[] = [
       [["Del"], "삭제"],
       [["빈 편집칸에서 ⌫"], "묶은 칸 나누기"],
       [["우클릭"], "카테고리, 색, 중요 표시"],
+      [[combo(MOD, "Enter")], "그날 메모 열고 닫기"],
     ],
   },
   {

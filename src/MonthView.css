@@ -110,6 +110,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.month__note {
+  font-weight: 600;
+}
+.month__note svg {
+  flex: none;
+  color: var(--ds-muted);
+}
 .month__star {
   display: inline-flex;
   flex: none;
