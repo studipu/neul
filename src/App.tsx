@@ -278,6 +278,8 @@ export default function App() {
   );
 
   const boardRef = useRef<HTMLDivElement>(null);
+  // 보드의 키 입력을 받는 입력칸(늘 떠 있음). 한글 조합이 첫 글자부터 되게 한다.
+  const inputRef = useRef<HTMLInputElement>(null);
   // 마우스 드래그 선택 상태(어느 열에서 끌고 있는지).
   const draggingRef = useRef(false);
   const dragColRef = useRef<number | null>(null);
@@ -532,7 +534,13 @@ export default function App() {
   }, [events, weekStart]);
 
   // ── 동작들 ────────────────────────────────────────────────
-  const focusBoard = () => boardRef.current?.focus();
+  const focusBoard = () => inputRef.current?.focus({ preventScroll: true });
+
+  // 저장이 끝났을 때: 그사이 메모지나 설정으로 옮겨 간 포커스는 뺏지 않는다.
+  const refocusBoard = () => {
+    const a = document.activeElement;
+    if (!a || a === document.body || boardRef.current?.contains(a)) focusBoard();
+  };
 
   // ── 스크롤 ────────────────────────────────────────────────
   // 블록이 보드 위쪽 1/3쯤 오도록 맞춘다(화면을 열 때, "오늘").
@@ -545,7 +553,7 @@ export default function App() {
     if (view !== "week") return;
     scrollToBlock(selected.block);
     // 지금 칸이 선택된 채로 열리므로 클릭 없이 바로 키를 받을 수 있게 한다.
-    boardRef.current?.focus({ preventScroll: true });
+    focusBoard();
     // 주간 화면이 열릴 때만 — 이후의 스크롤은 사용자 것이다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
@@ -724,13 +732,15 @@ export default function App() {
     focusBoard();
   };
 
-  const openEditor = (col: number, block: number, initial: string) => {
+  /** `initial`: 새 일정의 첫 글자. `typed`면 기존 일정도 라벨 대신 이 값으로 연다
+     (입력칸이 라벨 뒤에 이미 이어 쓴 상태). */
+  const openEditor = (col: number, block: number, initial: string, typed = false) => {
     const owner = ownerAt(col, block);
     if (owner) {
       setEditing({
         col,
         block: owner.event.start_block,
-        value: owner.event.label,
+        value: typed ? initial : owner.event.label,
         eventId: owner.event.id,
         span: owner.event.span,
         important: owner.event.important,
@@ -753,7 +763,7 @@ export default function App() {
       } else {
         setEditing(null);
       }
-      focusBoard();
+      refocusBoard();
       return;
     }
     const prev = editing.eventId
@@ -773,7 +783,7 @@ export default function App() {
     });
     setEditing(null);
     await reload();
-    focusBoard();
+    refocusBoard();
   };
 
   // 컨텍스트 메뉴에서 이벤트의 중요 표시를 토글한다(기존 필드 유지 + important 뒤집기).
@@ -1223,12 +1233,18 @@ export default function App() {
   // ── 보드 키보드 핸들러 ───────────────────────────────────────
   const onBoardKey = (e: React.KeyboardEvent) => {
     if (editing) return; // 입력 중엔 에디터가 처리
+    if ((e.target as HTMLElement).closest("button")) return; // 메모 버튼의 Enter 등
     const k = e.key;
     keyNavRef.current = true;
 
     // 되돌리기 / 다시 실행 + 엑셀식 복사/잘라내기/붙여넣기.
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const c = k.toLowerCase();
+      if (c === "a") {
+        // 보이지 않는 입력칸의 글자가 통째로 선택되지 않게
+        e.preventDefault();
+        return;
+      }
       if (c === "z") {
         e.preventDefault();
         stepHistory(e.shiftKey ? "redo" : "undo");
@@ -1311,16 +1327,19 @@ export default function App() {
       e.preventDefault();
       deleteRange(selected.col, selStart, selEnd);
       setAnchor(null);
-    } else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault();
-      // 여러 빈 칸을 선택한 상태로 입력 → 병합하며 텍스트 입력.
-      if (selLen > 1 && rangeAllEmpty(selected.col, selStart, selEnd)) {
-        openMergedEditor(k);
-      } else {
-        openEditor(selected.col, selected.block, k);
-      }
     }
+    // 글자 키는 여기서 다루지 않는다 — 입력칸이 직접 받고 startTyping 이 이어받는다.
   };
+
+  // 여러 빈 칸을 선택한 상태로 입력하면 병합하며 쓴다.
+  const typeMerges = selLen > 1 && rangeAllEmpty(selected.col, selStart, selEnd);
+  const startTyping = (text: string) => {
+    if (typeMerges) openMergedEditor(text);
+    else openEditor(selected.col, selected.block, text, true);
+  };
+  const idleValue = typeMerges
+    ? ""
+    : ownerAt(selected.col, selected.block)?.event.label ?? "";
 
   // 에디터 열릴 때 선택도 맞춰두고 다중 선택은 해제한다.
   useEffect(() => {
@@ -1654,6 +1673,7 @@ export default function App() {
       ) : (
         <ScheduleBoard<EventDto>
           boardRef={boardRef}
+          inputRef={inputRef}
           onKeyDown={onBoardKey}
           columns={columns}
           noteCells={noteCells}
@@ -1687,6 +1707,8 @@ export default function App() {
           now={now}
           ghost={ghost}
           editing={editing}
+          onType={startTyping}
+          idleValue={idleValue}
           onEditChange={(v) => setEditing((ed) => (ed ? { ...ed, value: v } : ed))}
           onEditCommit={commitEdit}
           onEditCancel={() => {

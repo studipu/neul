@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
-import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render } from "@testing-library/react";
 import { DayColumn } from "./DayColumn";
 import type { CellOccupant, ScheduleEntry } from "./types";
 import { rowStarts } from "../../lib/grid";
@@ -28,9 +26,6 @@ function setup(unit: number, rowHeight: number, events: ScheduleEntry[]) {
       onOpen={noop}
       onEventContext={noop}
       editing={null}
-      onEditChange={noop}
-      onEditCommit={noop}
-      onEditCancel={noop}
     />
   );
 }
@@ -65,56 +60,5 @@ describe("DayColumn 줄 단위", () => {
     expect(el.style.top).toBe(`${27 * 12}px`);
     expect(el.style.height).toBe("72px");
     expect(container.querySelectorAll(".ds-bg-cell").length).toBe(198);
-  });
-});
-
-describe("DayColumn 편집칸", () => {
-  function Editor({ save }: { save: (v: string) => void }) {
-    const [value, setValue] = useState<string | null>("");
-    const noop = () => {};
-    return (
-      <>
-        <DayColumn
-          col={0}
-          isToday={false}
-          visibleBlocks={rowStarts(84, 281, 3)}
-          rangeStart={84}
-          rowHeight={18}
-          unit={3}
-          blockMinutes={5}
-          isHourStart={(b) => b % 12 === 0}
-          cellAt={() => undefined}
-          selected={{ col: 0, block: 84 }}
-          onSelect={noop}
-          onOpen={noop}
-          onEventContext={noop}
-          editing={value === null ? null : { col: 0, block: 84, value, span: 3 }}
-          onEditChange={setValue}
-          onEditCommit={() => {
-            save(value ?? "");
-            setValue(null);
-          }}
-          onEditCancel={() => setValue(null)}
-        />
-        <button>밖</button>
-      </>
-    );
-  }
-
-  it("Esc 는 저장하지 않고, Enter 와 바깥 클릭은 한 번만 저장한다", async () => {
-    for (const [act, times] of [
-      ["{Escape}", 0],
-      ["{Enter}", 1],
-      [null, 1],
-    ] as const) {
-      const save = vi.fn();
-      render(<Editor save={save} />);
-      await userEvent.type(screen.getByRole("textbox"), "회의");
-      if (act) await userEvent.keyboard(act);
-      else await userEvent.click(screen.getByText("밖"));
-      expect(screen.queryByRole("textbox")).toBeNull();
-      expect(save).toHaveBeenCalledTimes(times);
-      cleanup();
-    }
   });
 });

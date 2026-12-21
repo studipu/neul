@@ -1,4 +1,6 @@
-import type { KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from "react";
+import { useRef } from "react";
+import type { KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref, RefObject } from "react";
+import { CellInput } from "./CellInput";
 import { DayColumn } from "./DayColumn";
 import type {
   CellOccupant,
@@ -82,18 +84,27 @@ export interface ScheduleBoardProps<E extends ScheduleEntry = ScheduleEntry> {
 
   ghost?: GhostState;
   editing: EditingCell | null;
+  /** Typing started with no edit open. The caller should open one holding
+     exactly this text; the same input keeps receiving it, so an IME
+     composition that is under way continues. */
+  onType?: (value: string) => void;
+  /** Text to start from when typing on the selected cell (e.g. its label). */
+  idleValue?: string;
   onEditChange: (value: string) => void;
   onEditCommit: () => void;
   onEditCancel: () => void;
   /** Backspace in an empty merged (span>1) editor — split back into cells. */
   onEditSplit?: () => void;
 
-  /** Forwarded to the scroll/focus container so the caller can focus it. */
+  /** Forwarded to the scroll container. */
   boardRef?: Ref<HTMLDivElement>;
+  /** The input that holds keyboard focus for the board — focus this one. */
+  inputRef?: RefObject<HTMLInputElement | null>;
   onKeyDown?: (e: KeyboardEvent) => void;
 }
 
 const DEFAULT_ROW_H = 18;
+const MIN_INPUT_H = 24;
 const DEFAULT_BLOCK_MINUTES = 15;
 
 /** The week grid: sticky day headers, a time gutter, and one `DayColumn` per
@@ -124,16 +135,29 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
   marquee,
   ghost,
   editing,
+  onType,
+  idleValue = "",
   onEditChange,
   onEditCommit,
   onEditCancel,
   onEditSplit,
   boardRef,
+  inputRef,
   onKeyDown,
 }: ScheduleBoardProps<E>) {
   const gridCols = {
     gridTemplateColumns: `56px repeat(${columns.length}, minmax(92px, 1fr))`,
   };
+
+  const ownInput = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? ownInput;
+  // Where the input sits: over the open edit, else over the selected cell.
+  const at = editing ?? { col: selected.col, block: selected.block, span: unit };
+
+  // Low rows still get an editor tall enough to read, centred on the row.
+  const atTop = ((at.block - rangeStart) / unit) * rowHeight;
+  const atHeight = (at.span / unit) * rowHeight;
+  const inputHeight = Math.max(MIN_INPUT_H, atHeight - 2);
 
   // An hour label closer than one text line to the now label would collide with it.
   const nearNow = (b: number) =>
@@ -146,9 +170,17 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
         (dragPreview ? " ds-board--dragging" : "") +
         (dragPreview?.resize ? " ds-board--resizing" : "")
       }
-      tabIndex={0}
+      tabIndex={-1}
       ref={boardRef}
       onKeyDown={onKeyDown}
+      onFocus={(e) => {
+        if (e.target === e.currentTarget) input.current?.focus({ preventScroll: true });
+      }}
+      onMouseDownCapture={(e) => {
+        // Cells keep focus on the input (preventDefault), so pressing elsewhere
+        // on the board would not blur it: end the edit explicitly.
+        if (editing && e.target !== input.current) input.current?.blur();
+      }}
     >
       {/* labels and notes stay in view while the body scrolls */}
       <div className="ds-grid-top">
@@ -264,13 +296,29 @@ export function ScheduleBoard<E extends ScheduleEntry = ScheduleEntry>({
               marquee={marquee && marquee.col === col ? marquee : undefined}
               ghost={ghost && ghost.col === col ? ghost : undefined}
               editing={editing}
-              onEditChange={onEditChange}
-              onEditCommit={onEditCommit}
-              onEditCancel={onEditCancel}
-              onEditSplit={onEditSplit}
             />
           );
         })}
+
+        <CellInput
+          inputRef={input}
+          editing={editing}
+          idleValue={idleValue}
+          unit={unit}
+          // Absolutely positioned inside the column's grid area.
+          style={{
+            // Both ends are needed: an open end would stretch to the board edge.
+            gridColumn: `${at.col + 2} / ${at.col + 3}`,
+            gridRow: "1 / 2",
+            top: Math.max(1, atTop + (atHeight - inputHeight) / 2),
+            height: inputHeight,
+          }}
+          onType={onType}
+          onEditChange={onEditChange}
+          onEditCommit={onEditCommit}
+          onEditCancel={onEditCancel}
+          onEditSplit={onEditSplit}
+        />
       </div>
     </div>
   );

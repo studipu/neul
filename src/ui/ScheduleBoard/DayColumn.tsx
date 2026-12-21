@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent as ReactMouseEvent } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { EventBlock } from "../EventBlock/EventBlock";
 import { GhostSuggestion } from "../GhostSuggestion/GhostSuggestion";
 import type {
@@ -56,12 +56,8 @@ export interface DayColumnProps<E extends ScheduleEntry = ScheduleEntry> {
   /** Copy/cut marquee range for this column. */
   marquee?: { start: number; end: number; cut: boolean };
   ghost?: GhostState;
+  /** The open edit, if any — its text is drawn by the board's `CellInput`. */
   editing: EditingCell | null;
-  onEditChange: (value: string) => void;
-  onEditCommit: () => void;
-  onEditCancel: () => void;
-  /** Called when Backspace is pressed in an empty merged (span>1) editor — split. */
-  onEditSplit?: () => void;
 }
 
 function fmtMinutes(mins: number): string {
@@ -72,8 +68,8 @@ function fmtMinutes(mins: number): string {
 }
 
 /** A single weekday column inside `ScheduleBoard`: background grid cells,
-   confirmed `EventBlock`s, an optional `GhostSuggestion`, the selection ring,
-   and the inline editor. */
+   confirmed `EventBlock`s, an optional `GhostSuggestion`, and the selection
+   ring. */
 export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
   props: DayColumnProps<E>
 ) {
@@ -102,16 +98,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
     marquee,
     ghost,
     editing,
-    onEditChange,
-    onEditCommit,
-    onEditCancel,
-    onEditSplit,
   } = props;
-
-  // Enter/Escape already decided what happens to the text. Closing the editor
-  // unmounts a focused input, which also fires blur — without this flag that
-  // blur would save a cancelled entry (or save a committed one twice).
-  const settled = useRef(false);
 
   // Selection highlight range for this column: explicit range, else the single
   // active cell when it lives here.
@@ -276,47 +263,6 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           style={{
             top: top(range.start),
             height: len(range.end - range.start + 1),
-          }}
-        />
-      )}
-
-      {/* inline editor */}
-      {editing && editing.col === col && (
-        <input
-          className="ds-cell-editor"
-          autoFocus
-          value={editing.value}
-          style={{ top: top(editing.block) + 1, height: Math.max(12, len(editing.span) - 2) }}
-          onFocus={() => {
-            settled.current = false;
-          }}
-          onChange={(e) => {
-            settled.current = false;
-            onEditChange(e.currentTarget.value);
-          }}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") {
-              e.preventDefault();
-              settled.current = true;
-              onEditCommit();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              settled.current = true;
-              onEditCancel();
-            } else if (
-              e.key === "Backspace" &&
-              editing.value === "" &&
-              editing.span > unit &&
-              onEditSplit
-            ) {
-              // 병합된 빈 칸에서 Backspace → 낱개 셀로 분할.
-              e.preventDefault();
-              onEditSplit();
-            }
-          }}
-          onBlur={() => {
-            if (!settled.current) onEditCommit();
           }}
         />
       )}

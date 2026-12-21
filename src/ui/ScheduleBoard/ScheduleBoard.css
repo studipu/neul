@@ -13,6 +13,10 @@
   /* grid-template-columns is set inline from the column count */
 }
 
+.ds-grid-body {
+  position: relative; /* containing block for the cell input */
+}
+
 /* sticky block: header row + note row */
 .ds-grid-top {
   position: sticky;
@@ -189,11 +193,11 @@
   box-shadow: 0 0 0 2px var(--ds-accent-soft), inset 0 0 0 2px var(--ds-bg);
 }
 
-/* inline editor */
+/* inline editor — one persistent input, see CellInput */
 .ds-cell-editor {
   position: absolute;
   left: 3px;
-  right: 3px;
+  width: calc(100% - 6px);
   z-index: 6;
   border: 2px solid var(--ds-accent);
   border-radius: var(--ds-radius);
@@ -201,8 +205,15 @@
   color: var(--ds-text);
   font-size: var(--ds-font-xs);
   font-family: inherit;
-  padding: 3px 6px;
+  padding: 0 6px;
   outline: none;
+}
+
+/* 탐색 중: 포커스와 입력기만 받고 보이지 않는다. display/visibility 로 숨기면
+   포커스를 잃으므로 투명하게 둔다. */
+.ds-cell-editor--idle {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* ── 이동 드래그 ─────────────────────────────────────────────
