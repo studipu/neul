@@ -1,7 +1,7 @@
 .ds-btn {
   background: var(--ds-panel-2);
   color: var(--ds-text);
-  border: 1px solid var(--ds-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--ds-radius-lg);
   padding: 7px 12px;
   font-size: var(--ds-font-sm);
@@ -11,7 +11,6 @@
 }
 .ds-btn:hover {
   background: var(--ds-surface-hover);
-  border-color: var(--ds-accent);
 }
 
 /* Square icon-only button. */

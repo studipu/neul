@@ -71,6 +71,9 @@
 .month__day.is-weekend .month__num {
   color: var(--ds-muted);
 }
+.month__day.is-today {
+  background: var(--ds-accent-faint);
+}
 .month__day.is-today .month__num {
   background: var(--ds-accent);
   color: var(--ds-accent-ink);
@@ -120,7 +123,7 @@
 .month__star {
   display: inline-flex;
   flex: none;
-  color: #f6b73c;
+  color: var(--ds-star);
 }
 .month__more {
   font-size: 11px;

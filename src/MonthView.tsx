@@ -6,6 +6,7 @@ import type { EventDto } from "./types";
 import { byDate, inMonth, monthGrid } from "./lib/month";
 import { blockToTime, formatDuration, toISO, WEEKDAY_LABELS } from "./lib/time";
 import { MemoIcon, StarIcon } from "./icons";
+import { shownColor } from "./lib/palette";
 import "./MonthView.css";
 
 export interface MonthViewProps {
@@ -118,7 +119,7 @@ export function MonthView({
                   <span key={e.id} className="month__ev" title={`${blockToTime(e.start_block)} ${e.label}`}>
                     <span
                       className="month__bar"
-                      style={{ background: e.color ?? "var(--ds-event-default)" }}
+                      style={{ background: shownColor(e.color) ?? "var(--ds-event-default)" }}
                     />
                     <span className="month__time">{blockToTime(e.start_block)}</span>
                     {e.important && (

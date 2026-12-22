@@ -1,7 +1,8 @@
 // 일정 우클릭 메뉴: 중요 표시, 카테고리(그 활동의 일정 전체에 적용), 색, 삭제.
 
 import type { CategoryDto, EventDto } from "./types";
-import { PALETTE } from "./lib/palette";
+import { PALETTE, shownColor } from "./lib/palette";
+import { StarIcon, TrashIcon } from "./icons";
 import "./ui/ContextMenu/ContextMenu.css";
 import "./EventMenu.css";
 
@@ -42,7 +43,8 @@ export function EventMenu({
     >
       <div className="ds-ctxmenu__title">{event.label}</div>
       <button type="button" className="ds-ctxmenu__item" onClick={onToggleImportant}>
-        {event.important ? "☆ 중요 해제" : "⭐ 중요 표시"}
+        <StarIcon filled={!event.important} size={14} />
+        {event.important ? "중요 해제" : "중요 표시"}
       </button>
 
       <div className="ev-menu__sep" />
@@ -58,7 +60,7 @@ export function EventMenu({
           className={"ds-ctxmenu__item ev-menu__cat" + (current === c.id ? " is-on" : "")}
           onClick={() => onCategory(current === c.id ? null : c.id)}
         >
-          <span className="ev-swatch" style={{ background: c.color }} />
+          <span className="ev-swatch" style={{ background: shownColor(c.color) }} />
           {c.name}
           {current === c.id && <span className="ev-menu__check">✓</span>}
         </button>
@@ -94,7 +96,7 @@ export function EventMenu({
                   "ev-swatch ev-swatch--btn" +
                   (event.color?.toLowerCase() === p.color ? " is-on" : "")
                 }
-                style={{ background: p.color }}
+                style={{ background: p.shown }}
                 title={p.name}
                 aria-label={`색: ${p.name}`}
                 onClick={() => onColor(p.color)}
@@ -110,7 +112,8 @@ export function EventMenu({
         className="ds-ctxmenu__item ds-ctxmenu__item--danger"
         onClick={onDelete}
       >
-        🗑 삭제
+        <TrashIcon size={14} />
+        삭제
       </button>
     </div>
   );

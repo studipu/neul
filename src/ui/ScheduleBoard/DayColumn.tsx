@@ -1,6 +1,7 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { EventBlock } from "../EventBlock/EventBlock";
 import { GhostSuggestion } from "../GhostSuggestion/GhostSuggestion";
+import { shownColor } from "../../lib/palette";
 import type {
   CellOccupant,
   EditingCell,
@@ -157,7 +158,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           key={ev.id}
           className={draggingId === ev.id ? "ds-event--dragging" : undefined}
           label={ev.label}
-          color={ev.color}
+          color={shownColor(ev.color)}
           important={ev.important}
           style={{ top: top(ev.start_block), height: len(ev.span) }}
           title={`${ev.label} · ${fmtMinutes(ev.span * blockMinutes)} (끌어서 이동, Ctrl+끌기로 복사, 위·아래 가장자리를 끌어 길이 조절)`}

@@ -108,3 +108,9 @@ export const ChatSparkIcon = () => (
     <path d="M12 8.5v4M10 10.5h4" />
   </Icon>
 );
+
+export const TrashIcon = ({ size = 16 }: { size?: number }) => (
+  <Icon size={size}>
+    <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+  </Icon>
+);

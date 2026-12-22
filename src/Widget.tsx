@@ -4,6 +4,7 @@ import { LogicalSize } from "@tauri-apps/api/dpi";
 import { invoke } from "@tauri-apps/api/core";
 import * as api from "./lib/api";
 import type { EventDto } from "./types";
+import { shownColor } from "./lib/palette";
 import {
   blockToTime,
   mondayOf,
@@ -197,7 +198,7 @@ export function Widget() {
             <div key={e.id} className={`w-item w-item--${status}`}>
               <span
                 className="w-item__bar"
-                style={{ background: e.color ?? "var(--ds-event-default)" }}
+                style={{ background: shownColor(e.color) ?? "var(--ds-event-default)" }}
               />
               <div className="w-item__time">
                 <span className="w-item__start">{blockToTime(e.start_block)}</span>

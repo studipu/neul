@@ -51,7 +51,7 @@ import { RoutineDialog, routineWeek } from "./RoutineDialog";
 import { ImportDialog, type ImportFile } from "./ImportDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { addMonths, firstOfMonth, inMonth, monthGrid } from "./lib/month";
-import { categoryTotals } from "./lib/palette";
+import { categoryTotals, shownColor } from "./lib/palette";
 import type { FillItem } from "./lib/fill";
 import type { AlignH, AlignV } from "./Settings";
 import { invoke } from "@tauri-apps/api/core";
@@ -1770,7 +1770,7 @@ export default function App() {
             <span className="cat-legend__cap">{view === "month" ? "이번 달" : "이번 주"}</span>
             {legend.map((c) => (
               <span key={c.id} className="cat-legend__item">
-                <span className="cat-legend__sw" style={{ background: c.color }} />
+                <span className="cat-legend__sw" style={{ background: shownColor(c.color) }} />
                 {c.name} <b>{formatDuration(c.span)}</b>
               </span>
             ))}

@@ -27,21 +27,14 @@
   background: var(--ds-panel);
   border-bottom: 1px solid var(--ds-line-strong);
 }
-.ds-time-col-head {
-  border-right: 1px solid var(--ds-line);
-}
 .ds-day-head {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 7px 8px 6px;
-  border-right: 1px solid var(--ds-line);
+  padding: 8px 8px 7px;
   overflow: hidden;
-}
-.ds-day-head--today {
-  background: var(--ds-accent-soft);
 }
 .ds-day-head__row {
   display: flex;
@@ -58,9 +51,17 @@
   color: var(--ds-muted);
   font-variant-numeric: tabular-nums;
 }
-.ds-day-head--today .ds-day-head__label,
-.ds-day-head--today .ds-day-head__sub {
+.ds-day-head--today .ds-day-head__label {
   color: var(--ds-accent);
+}
+/* 오늘은 날짜 숫자에만 채운 알약 — 월간 화면과 같은 표시 */
+.ds-day-head--today .ds-day-head__sub {
+  padding: 0 7px;
+  margin-block: -1px;
+  line-height: 20px;
+  border-radius: 10px;
+  background: var(--ds-accent);
+  color: var(--ds-accent-ink);
   font-weight: 700;
 }
 /* right-side action (memo button) floats top-right of the header cell */
@@ -97,14 +98,7 @@
 .ds-grid-head:has(+ .ds-grid-notes) {
   border-bottom: none;
 }
-.ds-notes-cell--today {
-  background: var(--ds-accent-soft);
-}
-.ds-notes-gutter {
-  border-right: 1px solid var(--ds-line);
-}
 .ds-notes-cell {
-  border-right: 1px solid var(--ds-line);
   padding: 0 4px 5px;
   min-width: 0;
 }
@@ -168,10 +162,10 @@
   left: 0;
   right: 0;
   /* 15분 칸 경계는 흐리게, 정시 경계만 진하게 — 칸이 촘촘해도 시간이 읽히도록 */
-  border-top: 1px solid color-mix(in srgb, var(--ds-line) 45%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ds-line) 50%, transparent);
 }
 .ds-bg-cell--hour {
-  border-top-color: var(--ds-line-strong);
+  border-top-color: color-mix(in srgb, var(--ds-line-strong) 70%, var(--ds-line));
 }
 .ds-bg-cell:hover {
   background: var(--ds-cell-hover);
@@ -183,7 +177,7 @@
   left: 0;
   right: 0;
   border: 2px solid var(--ds-accent);
-  border-radius: var(--ds-radius-sm);
+  border-radius: var(--ds-radius);
   pointer-events: none;
   z-index: 4;
   box-shadow: 0 0 0 2px var(--ds-accent-soft);

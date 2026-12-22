@@ -3,35 +3,40 @@
    parent to retheme the whole system. */
 :root {
   /* surfaces */
-  --ds-bg: #0f1320;
-  --ds-panel: #161b2c;
-  --ds-panel-2: #1c2236;
-  --ds-surface-hover: #232a42; /* button hover fill */
+  --ds-bg: #0f1615;
+  --ds-panel: #151e1c;
+  --ds-panel-2: #1c2725;
+  --ds-surface-hover: #253230; /* button hover fill */
   --ds-cell-hover: rgba(255, 255, 255, 0.03); /* grid cell / menu item hover */
 
   /* lines */
-  --ds-line: #262d44;
-  --ds-line-strong: #333c5c;
+  --ds-line: #212d2a;
+  --ds-line-strong: #32413e;
 
   /* text */
-  --ds-text: #e6e9f5;
-  --ds-muted: #8b93b0;
+  --ds-text: #e6eeeb;
+  --ds-muted: #90a29d;
 
   /* accent */
-  --ds-accent: #7c9cf5;
-  --ds-accent-ink: #0d1020; /* text on accent fills */
-  --ds-accent-soft: rgba(124, 156, 245, 0.16);
-  --ds-accent-faint: rgba(124, 156, 245, 0.07);
+  --ds-accent: #62c4b1;
+  --ds-accent-ink: #06201c; /* text on accent fills */
+  --ds-accent-soft: rgba(98, 196, 177, 0.16);
+  --ds-accent-faint: rgba(98, 196, 177, 0.05);
 
   /* feedback */
   --ds-danger: #ff8a8a;
   --ds-danger-soft: rgba(224, 80, 80, 0.16);
 
   /* roles */
-  --ds-ghost: #97a0bf;
+  --ds-ghost: #9bada8;
   --ds-now: #ff6b6b; /* current time marker */
-  --ds-event-default: #7c9cf5;
-  --ds-event-ink: #0c1020; /* text on event fills */
+  --ds-event-default: #6d9eeb;
+  /* event blocks: a tint of the event color, with ink of the same hue */
+  --ds-event-fill: 30%;
+  --ds-event-base: var(--ds-bg);
+  --ds-event-ink-mix: 58%;
+  --ds-event-ink: #ffffff;
+  --ds-star: #f3bf4f;
 
   /* radii */
   --ds-radius-sm: 4px;
@@ -54,35 +59,39 @@
    Activate by setting [data-theme="light"] on a parent (e.g. <html>). */
 :root[data-theme="light"] {
   /* surfaces */
-  --ds-bg: #f5f6fa;
+  --ds-bg: #f7f9f8;
   --ds-panel: #ffffff;
-  --ds-panel-2: #eef0f6;
-  --ds-surface-hover: #e6e9f2;
+  --ds-panel-2: #eff3f1;
+  --ds-surface-hover: #e4ebe8;
   --ds-cell-hover: rgba(20, 24, 40, 0.04);
 
   /* lines */
-  --ds-line: #e4e7ef;
-  --ds-line-strong: #cdd3e2;
+  --ds-line: #e5ebe9;
+  --ds-line-strong: #cdd8d4;
 
   /* text */
-  --ds-text: #1c2233;
-  --ds-muted: #687087;
+  --ds-text: #17221f;
+  --ds-muted: #5b6b67;
 
   /* accent */
-  --ds-accent: #4f56d6;
+  --ds-accent: #176b65;
   --ds-accent-ink: #ffffff;
-  --ds-accent-soft: rgba(79, 86, 214, 0.14);
-  --ds-accent-faint: rgba(79, 86, 214, 0.06);
+  --ds-accent-soft: rgba(23, 107, 101, 0.12);
+  --ds-accent-faint: rgba(23, 107, 101, 0.04);
 
   /* feedback */
   --ds-danger: #d23a3a;
   --ds-danger-soft: rgba(210, 58, 58, 0.12);
 
   /* roles */
-  --ds-ghost: #5f6880;
+  --ds-ghost: #586863;
   --ds-now: #d23a3a;
-  --ds-event-default: #7c9cf5;
-  --ds-event-ink: #0c1020;
+  --ds-event-default: #6d9eeb;
+  --ds-event-fill: 26%;
+  --ds-event-base: #ffffff;
+  --ds-event-ink-mix: 26%;
+  --ds-event-ink: #0c1715;
+  --ds-star: #a56a00;
 }
 
 /* base reset shipped with the system */

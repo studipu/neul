@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import * as api from "./lib/api";
-import { colorName, PALETTE } from "./lib/palette";
+import { colorName, PALETTE, shownColor } from "./lib/palette";
 import type { CategoryDto } from "./types";
 
 export function CategorySettingsSection({ onChanged }: { onChanged?: () => void }) {
@@ -68,7 +68,7 @@ export function CategorySettingsSection({ onChanged }: { onChanged?: () => void 
               <button
                 type="button"
                 className="cat-swatch"
-                style={{ background: c.color }}
+                style={{ background: shownColor(c.color) }}
                 aria-label={`${c.name} 색 바꾸기 (지금: ${colorName(c.color)})`}
                 aria-expanded={paletteFor === c.id}
                 onClick={() => setPaletteFor((v) => (v === c.id ? null : c.id))}
@@ -124,7 +124,7 @@ export function CategorySettingsSection({ onChanged }: { onChanged?: () => void 
                     key={p.color}
                     type="button"
                     className={"ev-swatch ev-swatch--btn" + (p.color === c.color ? " is-on" : "")}
-                    style={{ background: p.color }}
+                    style={{ background: p.shown }}
                     title={p.name}
                     aria-label={`색: ${p.name}`}
                     onClick={() => recolor(c, p.color)}

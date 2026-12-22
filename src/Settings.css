@@ -140,25 +140,24 @@
 /* segmented control */
 .seg {
   display: inline-flex;
-  border: 1px solid var(--ds-line-strong);
+  gap: 2px;
+  padding: 2px;
+  background: var(--ds-panel-2);
   border-radius: var(--ds-radius-lg);
-  overflow: hidden;
 }
 .seg-btn {
-  background: var(--ds-panel-2);
-  color: var(--ds-text);
+  background: transparent;
+  color: var(--ds-muted);
   border: none;
-  border-left: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius);
   padding: 6px 14px;
   font-size: var(--ds-font-xs);
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.12s;
-}
-.seg-btn:first-child {
-  border-left: none;
+  transition: background 0.15s, color 0.15s;
 }
 .seg-btn:hover {
+  color: var(--ds-text);
   background: var(--ds-surface-hover);
 }
 /* 고른 값은 옅게 — 꽉 찬 강조색은 주요 동작 버튼에만 쓴다 */
