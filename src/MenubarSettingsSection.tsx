@@ -43,6 +43,9 @@ export function MenubarSettingsSection() {
         지금 일정은 “팀 회의 17:00까지”처럼, 다음 일정은 시작 30분 전부터 “다음 16:00 팀 회의”처럼
         보입니다.
       </p>
+      <p className="llm-help">
+        지금 일정 아래의 점은 시간이 지날수록 오른쪽으로 갑니다. 마우스를 올리면 남은 시간이 나옵니다.
+      </p>
       <p className="llm-help">화면을 공유하기 전에 끄면 일정 이름이 보이지 않습니다.</p>
       <p className="llm-help">
         맥북 화면에서 안 보이면 노치에 가려진 것입니다. 외장 모니터의 메뉴 막대에서 ⌘를 누른 채 늘

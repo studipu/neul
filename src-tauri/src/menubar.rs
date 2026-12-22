@@ -1,4 +1,5 @@
 //! 메뉴 막대 아이콘 옆 글자: 진행 중이면 "**이름** 15:30까지", 곧 시작하면 "다음 16:00 이름".
+//! 진행 중에는 글자 아래 선 위의 점이 시작에서 끝으로 1분마다 옮겨 간다.
 //!
 //! 글자는 전용 스레드 하나가 바꾼다. 일정을 바꾼 커맨드는 신호만 보내므로
 //! DB 잠금을 쥔 채 불러도 막히지 않는다. 끄고 켜는 값은 meta 의 `menubar_title`.
@@ -31,6 +32,8 @@ struct Shown {
     title: String,
     /// `title` 앞쪽에서 굵게 쓸 길이(UTF-16). 지금 일정의 이름만 굵게 한다.
     bold: usize,
+    /// 지금 일정의 (지난 분, 전체 분). 글자 아래 선으로 그린다.
+    progress: Option<(i64, i64)>,
     /// 마우스를 올리면 보이는 줄이지 않은 내용
     tooltip: String,
 }
@@ -59,6 +62,14 @@ fn clock(block: i64) -> String {
     block_to_hhmm(block % BLOCKS_PER_DAY)
 }
 
+fn minutes(m: i64) -> String {
+    match (m / 60, m % 60) {
+        (0, m) => format!("{m}분"),
+        (h, 0) => format!("{h}시간"),
+        (h, m) => format!("{h}시간 {m}분"),
+    }
+}
+
 /// `now_min` 은 오늘 0시부터 지난 분. 보일 것이 없으면 `None`(아이콘만).
 fn pick(entries: &[Entry], now_min: i64) -> Option<Shown> {
     let start = |e: &Entry| e.start * BLOCK_MINUTES;
@@ -71,7 +82,11 @@ fn pick(entries: &[Entry], now_min: i64) -> Option<Shown> {
         Shown {
             title: if now { format!("{short} {to}까지") } else { format!("다음 {from} {short}") },
             bold: if now { short.encode_utf16().count() } else { 0 },
-            tooltip: format!("{label} {from}–{to}"),
+            progress: now.then(|| (now_min - start(e), e.span * BLOCK_MINUTES)),
+            tooltip: match now {
+                true => format!("{label} {from}–{to}, {} 남음", minutes(end(e) - now_min)),
+                false => format!("{label} {from}–{to}"),
+            },
         }
     };
     if let Some(e) = entries.iter().find(|e| start(e) <= now_min && now_min < end(e)) {
@@ -116,37 +131,99 @@ fn current(app: &tauri::AppHandle) -> Result<Option<Shown>, String> {
     Ok(pick(&list, (now.hour() * 60 + now.minute()) as i64))
 }
 
-/// 이름은 굵게, 숫자는 폭이 같게 그린다(시각이 바뀌어도 옆 아이콘이 흔들리지 않게).
+/// 아이콘·글자·선을 그림 한 장으로 그린다. 틀(template) 그림이라 색과 밝기는
+/// 맥이 옆 아이콘과 같이 맞춘다(어두운 배경, 쓰지 않는 쪽 모니터).
 #[cfg(target_os = "macos")]
 fn draw(tray: &tauri::tray::TrayIcon, s: &Shown) {
-    use objc2::{runtime::AnyObject, AnyThread, MainThreadMarker};
-    use objc2_app_kit::{NSFont, NSFontAttributeName, NSFontWeightRegular, NSFontWeightSemibold};
-    use objc2_foundation::{NSMutableAttributedString, NSRange, NSString};
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSAccessibility, NSImage};
+    use objc2_foundation::NSString;
+    use std::cell::RefCell;
 
-    // 앞의 좁은 빈칸은 아이콘과 이름 사이를 띄운다.
-    let (title, bold) = match s.title.as_str() {
-        "" => (String::new(), 0),
-        t => (format!("\u{2009}{t}"), s.bold + 1),
-    };
+    thread_local! {
+        /// 처음 달린 아이콘. 보일 일정이 없으면 이것만 둔다.
+        static ICON: RefCell<Option<objc2::rc::Retained<NSImage>>> = const { RefCell::new(None) };
+    }
+    let s = s.clone();
     let _ = tray.with_inner_tray_icon(move |t| {
         let Some(mtm) = MainThreadMarker::new() else { return };
         let Some(button) = t.ns_status_item().and_then(|i| i.button(mtm)) else { return };
-        let text = NSMutableAttributedString::initWithString(
-            NSMutableAttributedString::alloc(),
-            &NSString::from_str(&title),
-        );
-        let all = NSRange::new(0, text.length());
+        let icon = ICON.with_borrow_mut(|i| {
+            if i.is_none() {
+                *i = button.image();
+            }
+            i.clone()
+        });
+        let Some(icon) = icon else { return };
+        let image = if s.title.is_empty() { icon } else { compose(icon, &s) };
+        button.setImage(Some(&image));
+        // 그림 속 글자는 화면 낭독기가 읽지 못하므로 따로 알려 준다.
+        let label = if s.title.is_empty() { "늘" } else { &s.tooltip };
+        button.setAccessibilityTitle(Some(&NSString::from_str(label)));
+    });
+}
+
+#[cfg(target_os = "macos")]
+fn compose(
+    icon: objc2::rc::Retained<objc2_app_kit::NSImage>,
+    s: &Shown,
+) -> objc2::rc::Retained<objc2_app_kit::NSImage> {
+    use objc2::{runtime::AnyObject, runtime::Bool, AnyThread};
+    use objc2_app_kit::{
+        NSBezierPath, NSColor, NSFont, NSFontAttributeName, NSFontWeightRegular,
+        NSFontWeightSemibold, NSImage, NSAttributedStringNSStringDrawing,
+    };
+    use objc2_foundation::{NSMutableAttributedString, NSPoint, NSRange, NSRect, NSSize, NSString};
+
+    const HEIGHT: f64 = 22.0;
+    const GAP: f64 = 5.0;
+    /// 점의 지름과 선의 굵기
+    const DOT: f64 = 5.0;
+    const LINE: f64 = 1.5;
+
+    let text = |t: &str, bold: usize| {
+        let a = NSMutableAttributedString::initWithString(NSMutableAttributedString::alloc(), &NSString::from_str(t));
         unsafe {
             let size = NSFont::menuBarFontOfSize(0.0).pointSize();
+            // 숫자 폭이 같아야 시각이 바뀌어도 옆 아이콘이 흔들리지 않는다.
             let font = |w| NSFont::monospacedDigitSystemFontOfSize_weight(size, w);
-            let set = |name, value: &AnyObject, range| text.addAttribute_value_range(name, value, range);
-            set(NSFontAttributeName, &font(NSFontWeightRegular), all);
-            set(NSFontAttributeName, &font(NSFontWeightSemibold), NSRange::new(0, bold));
-            // 색은 정하지 않는다. 그래야 맥이 옆 아이콘과 같이 밝기를 맞춘다
-            // (어두운 배경, 쓰지 않는 쪽 모니터).
+            let set = |value: &AnyObject, range| a.addAttribute_value_range(NSFontAttributeName, value, range);
+            set(&font(NSFontWeightRegular), NSRange::new(0, a.length()));
+            set(&font(NSFontWeightSemibold), NSRange::new(0, bold));
         }
-        button.setAttributedTitle(&text);
+        a
+    };
+    let title = text(&s.title, s.bold);
+    let (icon_size, text_size) = (icon.size(), title.size());
+    let left = icon_size.width + GAP;
+    let progress = s.progress;
+    // 선이 있으면 글자를 위로 붙여 자리를 낸다.
+    let text_y = if progress.is_some() { HEIGHT - text_size.height } else { (HEIGHT - text_size.height) / 2.0 };
+    let handler = block2::RcBlock::new(move |_: NSRect| -> Bool {
+        icon.drawInRect(NSRect::new(NSPoint::new(0.0, (HEIGHT - icon_size.height) / 2.0), icon_size));
+        title.drawAtPoint(NSPoint::new(left, text_y));
+        if let Some((gone, total)) = progress {
+            // 점은 선의 양 끝을 넘지 않는다.
+            let right = left + text_size.width;
+            let x = left + (text_size.width - DOT) * gone as f64 / total as f64;
+            let bar = |from: f64, to: f64, alpha: f64| {
+                NSColor::blackColor().colorWithAlphaComponent(alpha).setFill();
+                if to > from {
+                    let r = NSRect::new(NSPoint::new(from, (DOT - LINE) / 2.0), NSSize::new(to - from, LINE));
+                    NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(r, LINE / 2.0, LINE / 2.0).fill();
+                }
+            };
+            // 남은 쪽은 흐리게, 지나온 쪽과 점은 진하게
+            bar(x + DOT + 1.0, right, 0.35);
+            bar(left, x + 1.0, 1.0);
+            NSBezierPath::bezierPathWithOvalInRect(NSRect::new(NSPoint::new(x, 0.0), NSSize::new(DOT, DOT))).fill();
+        }
+        Bool::YES
     });
+    let width = left + text_size.width;
+    let image = NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(width.ceil(), HEIGHT), false, &handler);
+    image.setTemplate(true);
+    image
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -250,10 +327,21 @@ mod tests {
         let s = pick(&[e(23 * 60, 60, "분기 보고서\n초안 다시 쓰기")], 23 * 60).unwrap();
         assert_eq!(s.title, "분기 보고서 초… 00:00까지");
         assert_eq!(s.bold, "분기 보고서 초…".chars().count());
-        assert_eq!(s.tooltip, "분기 보고서 초안 다시 쓰기 23:00–00:00");
+        assert_eq!(s.tooltip, "분기 보고서 초안 다시 쓰기 23:00–00:00, 1시간 남음");
         assert_eq!(shorten("분기 보고서 초안"), "분기 보고서 초안");
         assert_eq!(shorten("Weekly product sync"), "Weekly product…");
         assert_eq!(shorten("가나다라마바사아"), "가나다라마바사아");
+    }
+
+    #[test]
+    fn progress_moves_each_minute_only_while_running() {
+        let day = [e(14 * 60, 90, "보고서 초안")];
+        let at = |now| pick(&day, now).unwrap();
+        assert_eq!(at(13 * 60 + 40).progress, None);
+        assert_eq!(at(14 * 60).progress, Some((0, 90)));
+        assert_eq!(at(14 * 60 + 13).progress, Some((13, 90)));
+        assert_eq!(at(14 * 60 + 13).tooltip, "보고서 초안 14:00–15:30, 1시간 17분 남음");
+        assert_eq!(at(15 * 60 + 29).tooltip, "보고서 초안 14:00–15:30, 1분 남음");
     }
 
     #[test]
