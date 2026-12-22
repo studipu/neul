@@ -327,8 +327,16 @@ pub fn run() {
             let menu =
                 Menu::with_items(app, &[&show_i, &hide_i, &widget_i, &sep, &quit_i])?;
 
+            // 맥은 배경 없는 단색 아이콘을 템플릿으로 줘서 메뉴 막대 색에 맞춰 그리게 한다.
+            // 다른 운영체제에는 템플릿이 없어 검은 그림이 묻히므로 앱 아이콘을 쓴다.
+            let tray_icon = if cfg!(target_os = "macos") {
+                tauri::include_image!("./icons/tray.png")
+            } else {
+                app.default_window_icon().unwrap().clone()
+            };
             TrayIconBuilder::new()
-                .icon(app.default_window_icon().unwrap().clone())
+                .icon(tray_icon)
+                .icon_as_template(cfg!(target_os = "macos"))
                 .tooltip("늘")
                 .menu(&menu)
                 // 좌클릭은 창 토글, 우클릭(또는 길게)에서 메뉴를 띄운다.
