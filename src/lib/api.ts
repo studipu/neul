@@ -233,19 +233,3 @@ export function gcalSyncNow(): Promise<GcalStatus> {
 export function gcalDisconnect(): Promise<GcalStatus> {
   return invoke("gcal_disconnect");
 }
-
-// ── 미니 위젯 ──
-
-export interface WidgetPrefs {
-  pinned: boolean;
-  compact: boolean;
-}
-
-export function widgetGetPrefs(): Promise<WidgetPrefs> {
-  return invoke("widget_get_prefs");
-}
-
-/** 핀(다른 창 위에 고정)·간단 모드를 바꾼다. 바뀐 값을 돌려준다. */
-export function widgetSetMode(pinned: boolean, compact: boolean): Promise<WidgetPrefs> {
-  return invoke("widget_set_mode", { pinned, compact });
-}

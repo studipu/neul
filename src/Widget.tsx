@@ -10,6 +10,12 @@ import { addDays, blockToTime, toISO, WEEKDAY_LABELS, weekdayIndex } from "./lib
 import { dayItems, minutesText, summaryLine, visibleItems } from "./lib/widget";
 import "./Widget.css";
 
+// 위젯 전용 커맨드는 여기서 직접 부른다(api.ts 의 커맨드는 메인 창 권한으로 검사된다).
+interface WidgetPrefs {
+  pinned: boolean;
+  compact: boolean;
+}
+
 function Icon({ d, size = 14 }: { d: string; size?: number }) {
   return (
     <svg
@@ -98,8 +104,7 @@ export function Widget() {
   }, []);
 
   useEffect(() => {
-    api
-      .widgetGetPrefs()
+    invoke<WidgetPrefs>("widget_get_prefs")
       .then((p) => {
         setPinned(p.pinned);
         setCompact(p.compact);
@@ -110,7 +115,7 @@ export function Widget() {
   const setMode = (p: boolean, c: boolean) => {
     setPinned(p);
     setCompact(c);
-    api.widgetSetMode(p, c).catch(() => {});
+    invoke("widget_set_mode", { pinned: p, compact: c }).catch(() => {});
   };
 
   // 보는 날의 일정 로드 + 갱신. 현재 시각은 30초마다(지금/다음 판정용).
