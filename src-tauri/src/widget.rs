@@ -230,6 +230,7 @@ pub fn restore(app: &tauri::AppHandle) {
 /// — 그 창은 이미 화면을 고쳤으니 다시 읽지 않아도 된다.
 pub fn changed(app: &tauri::AppHandle, origin: &str) {
     let _ = app.emit("data-changed", serde_json::json!({ "origin": origin }));
+    crate::menubar::refresh(app);
 }
 
 /// 커맨드를 부른 창이 바꾼 경우.

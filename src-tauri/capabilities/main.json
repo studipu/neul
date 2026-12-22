@@ -49,6 +49,8 @@
     "allow-toggle-widget-window",
     "allow-client-log",
     "allow-autostart-get",
-    "allow-autostart-set"
+    "allow-autostart-set",
+    "allow-menubar-get",
+    "allow-menubar-set"
   ]
 }

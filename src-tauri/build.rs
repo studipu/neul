@@ -37,6 +37,8 @@ fn main() {
             "llm_start",
             "llm_status",
             "llm_suggest_categories",
+            "menubar_get",
+            "menubar_set",
             "open_folder",
             "open_in_main",
             "restart_app",

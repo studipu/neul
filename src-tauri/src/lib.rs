@@ -5,6 +5,7 @@ mod db;
 mod engine;
 mod gcal;
 mod llm;
+mod menubar;
 mod models;
 mod ollama;
 mod quick;
@@ -293,7 +294,7 @@ pub fn run() {
             } else {
                 app.default_window_icon().unwrap().clone()
             };
-            TrayIconBuilder::new()
+            TrayIconBuilder::with_id(menubar::TRAY_ID)
                 .icon(tray_icon)
                 .icon_as_template(cfg!(target_os = "macos"))
                 .tooltip("늘")
@@ -322,6 +323,10 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+            // 아이콘 옆에 지금 일정을 적는다(DB 를 연 경우만).
+            if app.try_state::<AppState>().is_some() {
+                menubar::start(app.handle());
+            }
 
             // 어디서든 ⌃⌥N 으로 위젯을 열고 빠른 추가 칸에 바로 쓴다.
             // 다른 앱이 이미 쓰고 있으면 등록에 실패할 뿐 앱은 그대로 돈다.
@@ -413,6 +418,8 @@ pub fn run() {
             client_log,
             autostart_get,
             autostart_set,
+            menubar::menubar_get,
+            menubar::menubar_set,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

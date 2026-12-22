@@ -3,6 +3,7 @@ import { trapTab } from "./lib/trapTab";
 import "./Settings.css";
 import { LlmSettingsSection } from "./LlmSettingsSection";
 import { StartupSettingsSection } from "./StartupSettingsSection";
+import { MenubarSettingsSection } from "./MenubarSettingsSection";
 import { CategorySettingsSection } from "./CategorySettingsSection";
 import { DataSettingsSection } from "./DataSettingsSection";
 import type { ImportFile } from "./ImportDialog";
@@ -22,11 +23,12 @@ const V_OPTS: [AlignV, string][] = [
   ["bottom", "아래"],
 ];
 
-export type SettingsTab = "look" | "category" | "startup" | "data" | "llm" | "gcal";
+export type SettingsTab = "look" | "category" | "menubar" | "startup" | "data" | "llm" | "gcal";
 
 const TABS: [SettingsTab, string][] = [
   ["look", "일정 모양"],
   ["category", "카테고리"],
+  ["menubar", "메뉴 막대"],
   ["startup", "시작"],
   ["data", "데이터"],
   ["llm", "AI 입력"],
@@ -138,6 +140,7 @@ export function Settings({
       </section>
     ),
     category: <CategorySettingsSection onChanged={onCategoriesChanged} />,
+    menubar: <MenubarSettingsSection />,
     startup: <StartupSettingsSection />,
     data: <DataSettingsSection onImport={onImport} />,
     llm: <LlmSettingsSection onCategoriesChanged={onCategoriesChanged} />,

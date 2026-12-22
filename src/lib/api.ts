@@ -201,6 +201,15 @@ export function autostartSet(enabled: boolean): Promise<boolean> {
   return invoke("autostart_set", { enabled });
 }
 
+/** 메뉴 막대 아이콘 옆에 일정을 보이는가. */
+export function menubarGet(): Promise<boolean> {
+  return invoke("menubar_get");
+}
+
+export function menubarSet(enabled: boolean): Promise<boolean> {
+  return invoke("menubar_set", { enabled });
+}
+
 /** 웹뷰 오류를 앱 로그 파일로. 실패해도 조용히 넘어간다. */
 export function clientLog(level: "info" | "warn" | "error", message: string): void {
   invoke("client_log", { level, message }).catch(() => {});

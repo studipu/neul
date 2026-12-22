@@ -7,6 +7,7 @@ vi.mock("./lib/api", () => ({
   listCategories: async () => [],
   listBackups: async () => [],
   autostartGet: async () => false,
+  menubarGet: async () => true,
   llmStatus: async () => ({ enabled: false, installed: false, reachable: false, model: "", model_installed: false, models: [], error: null, pulling: null, pull_error: null }),
   llmGetSettings: async () => ({
     enabled: false,
