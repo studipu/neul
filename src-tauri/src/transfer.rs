@@ -238,6 +238,7 @@ fn import_items(conn: &Connection, items: &[LlmCommitItem]) -> Result<Vec<String
 
 #[tauri::command]
 pub fn import_events(
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
     paths: State<'_, AppPaths>,
     items: Vec<LlmCommitItem>,
@@ -247,6 +248,8 @@ pub fn import_events(
     let ids = import_items(&conn, &items)?;
     db::rebuild_stats(&conn, commands::today()).map_err(|e| e.to_string())?;
     log::info!("가져오기: {}건", ids.len());
+    drop(conn);
+    crate::widget::changed_by(&window);
     crate::gcal::poke();
     Ok(ids)
 }
@@ -264,10 +267,12 @@ fn cancel_items(conn: &Connection, ids: &[String]) -> rusqlite::Result<()> {
 }
 
 #[tauri::command]
-pub fn cancel_import(state: State<'_, AppState>, ids: Vec<String>) -> Result<(), String> {
+pub fn cancel_import(window: tauri::WebviewWindow, state: State<'_, AppState>, ids: Vec<String>) -> Result<(), String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
     cancel_items(&conn, &ids).map_err(|e| e.to_string())?;
     db::rebuild_stats(&conn, commands::today()).map_err(|e| e.to_string())?;
+    drop(conn);
+    crate::widget::changed_by(&window);
     crate::gcal::poke();
     Ok(())
 }

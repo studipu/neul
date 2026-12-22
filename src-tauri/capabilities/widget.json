@@ -13,6 +13,9 @@
     "allow-get-week",
     "allow-startup-status",
     "allow-show-main-window",
+    "allow-widget-get-prefs",
+    "allow-widget-set-mode",
+    "allow-open-in-main",
     "allow-client-log"
   ]
 }

@@ -445,6 +445,25 @@ export default function App() {
       un?.();
     };
   }, [reload]);
+  // 다른 창(위젯)에서 일정·카테고리를 바꾸면 다시 읽는다. 되돌리기 기록은 그 변경을
+  // 모르므로 비운다 — 남겨 두면 되돌릴 때 위젯에서 넣은 일정을 지울 수 있다.
+  useEffect(() => {
+    let alive = true;
+    let un: (() => void) | undefined;
+    listen<{ origin: string }>("data-changed", (e) => {
+      if (e.payload.origin === "main") return;
+      setUndoStack([]);
+      setRedoStack([]);
+      reload();
+      reloadCategories();
+    })
+      .then((f) => (alive ? (un = f) : f()))
+      .catch(() => {});
+    return () => {
+      alive = false;
+      un?.();
+    };
+  }, [reload, reloadCategories]);
   useEffect(() => {
     if (!autoCat) return;
     const t = setTimeout(() => setAutoCat(null), 6000);

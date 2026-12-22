@@ -38,6 +38,7 @@ fn main() {
             "llm_status",
             "llm_suggest_categories",
             "open_folder",
+            "open_in_main",
             "restart_app",
             "restore_backup",
             "save_category",
@@ -48,6 +49,8 @@ fn main() {
             "show_main_window",
             "startup_status",
             "toggle_widget_window",
+            "widget_get_prefs",
+            "widget_set_mode",
         ]),
     ))
     .expect("failed to run tauri-build");

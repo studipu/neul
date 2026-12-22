@@ -297,11 +297,15 @@ pub async fn llm_suggest_categories(
 /// 사용자가 확인한 분류를 한 번에 저장한다(하나라도 틀리면 아무것도 저장하지 않음).
 #[tauri::command]
 pub fn apply_activity_categories(
+    window: tauri::WebviewWindow,
     state: State<AppState>,
     items: Vec<ActivityCategoryInput>,
 ) -> Result<usize, String> {
     let conn = state.db.lock().map_err(|e| e.to_string())?;
-    apply_all(&conn, &items)
+    let r = apply_all(&conn, &items);
+    drop(conn);
+    crate::widget::changed_by(&window);
+    r
 }
 
 pub fn apply_all(conn: &Connection, items: &[ActivityCategoryInput]) -> Result<usize, String> {

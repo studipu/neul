@@ -111,6 +111,7 @@ fn range_events(conn: &Connection, from: &str, to: &str) -> Result<Vec<EventDto>
 #[tauri::command]
 pub fn save_event(
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     state: State<AppState>,
     input: SaveEventInput,
 ) -> Result<EventDto, String> {
@@ -129,6 +130,7 @@ pub fn save_event(
         .query_row(&format!("{EVENT_SELECT} WHERE e.id = ?1"), params![id], row_to_event)
         .map_err(map_err)?;
     drop(conn);
+    crate::widget::changed(&app, window.label());
     crate::classify::spawn_auto(app, new_activity.into_iter().collect());
     crate::gcal::poke();
     Ok(event)
@@ -165,7 +167,7 @@ pub(crate) fn upsert_event(
 
 /// 소프트 삭제(tombstone) + 통계 재생성.
 #[tauri::command]
-pub fn delete_event(state: State<AppState>, id: String) -> Result<(), String> {
+pub fn delete_event(window: tauri::WebviewWindow, state: State<AppState>, id: String) -> Result<(), String> {
     let conn = state.db.lock().map_err(map_err)?;
     let changed = conn
         .execute(
@@ -177,6 +179,8 @@ pub fn delete_event(state: State<AppState>, id: String) -> Result<(), String> {
         return Err("해당 일정을 찾을 수 없습니다".into());
     }
     rebuild_stats(&conn, today()).map_err(map_err)?;
+    drop(conn);
+    crate::widget::changed_by(&window);
     crate::gcal::poke();
     Ok(())
 }
@@ -409,6 +413,7 @@ pub async fn llm_parse(state: State<'_, AppState>, text: String) -> Result<Vec<L
 #[tauri::command]
 pub fn llm_commit(
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     state: State<AppState>,
     items: Vec<LlmCommitItem>,
 ) -> Result<Vec<EventDto>, String> {
@@ -423,6 +428,7 @@ pub fn llm_commit(
         );
     }
     drop(conn);
+    crate::widget::changed(&app, window.label());
     crate::classify::spawn_auto(app, new_activities);
     crate::gcal::poke();
     Ok(out)

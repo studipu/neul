@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import * as api from "./lib/api";
 import type { EventDto } from "./types";
 import { shownColor } from "./lib/palette";
@@ -86,8 +87,13 @@ export function Widget() {
       setNow(new Date());
     };
     window.addEventListener("focus", onFocus);
+    // 메인 창에서 일정·카테고리를 바꾸거나 LLM 이 색을 붙이면 바로 다시 읽는다.
+    const offs = ["data-changed", "activity-categorized"].map((name) =>
+      listen(name, () => load()).catch(() => () => {})
+    );
     return () => {
       alive = false;
+      offs.forEach((p) => p.then((f) => f()));
       clearInterval(reload);
       clearInterval(tick);
       window.removeEventListener("focus", onFocus);
@@ -111,7 +117,8 @@ export function Widget() {
     });
   }, [events, curBlock]);
 
-  // 창 크기를 내용 높이에 맞춘다(네이티브 위젯처럼 빈 박스 없이).
+  // 창 높이를 내용에 맞춘다(네이티브 위젯처럼 빈 박스 없이). 너비는 사용자가
+  // 가장자리를 끌어 정한 값을 그대로 둔다(앱이 기억한다).
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -119,7 +126,7 @@ export function Widget() {
     if (h < 80) return;
     try {
       getCurrentWebviewWindow()
-        .setSize(new LogicalSize(300, h))
+        .setSize(new LogicalSize(window.innerWidth, h))
         .catch(() => {});
     } catch {
       /* 비-Tauri(미리보기)에서는 무시 */

@@ -11,6 +11,7 @@ mod recovery;
 mod time;
 mod transfer;
 mod when;
+mod widget;
 
 use commands::AppState;
 use recovery::{AppPaths, StartupState};
@@ -18,7 +19,7 @@ use std::sync::Mutex;
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    Manager, WindowEvent,
 };
 
 /// 메인 창을 보이거나 숨긴다(메뉴바 토글용).
@@ -36,7 +37,7 @@ fn toggle_main_window(app: &tauri::AppHandle) {
 /// 프런트(앱 버튼)에서 호출하는 위젯 토글 커맨드.
 #[tauri::command]
 fn toggle_widget_window(app: tauri::AppHandle) {
-    toggle_widget(&app);
+    widget::toggle(&app);
 }
 
 /// 웹뷰의 오류·CSP 차단을 앱 로그 파일로 남긴다(문의 대응용).
@@ -96,52 +97,8 @@ fn spawn_daily_backup(db_path: std::path::PathBuf, backup_dir: std::path::PathBu
     });
 }
 
-/// 떠 있는 미니 위젯 창(오늘 일정 글랜스)을 토글한다.
-fn toggle_widget(app: &tauri::AppHandle) {
-    // 이미 떠 있으면 닫는다(토글).
-    if let Some(w) = app.get_webview_window("widget") {
-        let _ = w.close();
-        return;
-    }
-    let built = WebviewWindowBuilder::new(
-        app,
-        "widget",
-        WebviewUrl::App("index.html?view=widget".into()),
-    )
-    .title("오늘 일정")
-    .inner_size(300.0, 300.0)
-    .min_inner_size(220.0, 120.0)
-    .decorations(false)
-    // 일반 떠있는 창: 열면 앞에 보이고, 메인 앱을 클릭하면 뒤로 물러난다.
-    // 투명 + 네이티브 vibrancy(NSVisualEffectView)로 둥근 프로스티드 위젯을 만든다.
-    .skip_taskbar(true)
-    .transparent(true)
-    .build();
-
-    if let Ok(w) = built {
-        // 네이티브 프로스티드 블러 + 둥근 모서리(공개 API, 빌드 후에도 안정적).
-        #[cfg(target_os = "macos")]
-        {
-            use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
-            let _ = apply_vibrancy(
-                &w,
-                NSVisualEffectMaterial::HudWindow,
-                None,
-                Some(18.0), // corner radius
-            );
-        }
-        // 화면 우상단에 배치하고 표면에 띄운다.
-        if let Ok(Some(mon)) = app.primary_monitor() {
-            let mw = mon.size().width as f64 / mon.scale_factor();
-            let _ = w.set_position(tauri::LogicalPosition::new(mw - 320.0, 44.0));
-        }
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
-}
-
 /// 메인 창을 앞으로 가져온다(두 번째 실행, 트레이 "보이기").
-fn show_main(app: &tauri::AppHandle) {
+pub(crate) fn show_main(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -295,6 +252,7 @@ pub fn run() {
                 Ok(conn) => {
                     // 시작 시 통계 캐시를 현재 날짜 기준으로 재계산.
                     db::rebuild_stats(&conn, chrono::Local::now().date_naive()).ok();
+                    app.manage(widget::WidgetState(Mutex::new(widget::load(&conn))));
                     app.manage(AppState { db: Mutex::new(conn) });
                     spawn_daily_backup(paths.db_path.clone(), paths.backup_dir.clone());
                     // 구글 캘린더 연동(선택). 연결돼 있지 않으면 아무것도 보내지 않는다.
@@ -348,7 +306,7 @@ pub fn run() {
                             let _ = win.hide();
                         }
                     }
-                    "widget" => toggle_widget(app),
+                    "widget" => widget::toggle(app),
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -364,11 +322,19 @@ pub fn run() {
                 })
                 .build(app)?;
 
+            // 지난번에 위젯을 띄워 둔 채 끝냈으면 다시 띄운다(DB 를 연 경우만).
+            if app.try_state::<widget::WidgetState>().is_some() {
+                widget::restore(app.handle());
+            }
+
             Ok(())
         })
         // 메인 창 닫기(X) = 창만 숨김(앱·위젯은 계속 유지).
         // 완전 종료는 트레이 메뉴의 "종료" 또는 Cmd+Q. 위젯 등 보조 창은 그냥 닫힌다.
         .on_window_event(|window, event| {
+            if window.label() == widget::LABEL {
+                widget::on_window_event(window, event);
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     let _ = window.hide();
@@ -418,14 +384,18 @@ pub fn run() {
             transfer::cancel_import,
             toggle_widget_window,
             show_main_window,
+            widget::widget_get_prefs,
+            widget::widget_set_mode,
+            widget::open_in_main,
             client_log,
             autostart_get,
             autostart_set,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
-        .run(|_, event| {
+        .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                widget::persist(app);
                 ollama::stop_child();
             }
         });

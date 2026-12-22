@@ -144,35 +144,53 @@ pub fn list_categories(state: State<AppState>) -> Result<Vec<CategoryDto>, Strin
 }
 
 #[tauri::command]
-pub fn save_category(state: State<AppState>, input: SaveCategoryInput) -> Result<CategoryDto, String> {
+pub fn save_category(
+    window: tauri::WebviewWindow,
+    state: State<AppState>,
+    input: SaveCategoryInput,
+) -> Result<CategoryDto, String> {
     let conn = state.db.lock().map_err(map_err)?;
-    save(&conn, &input)
+    let r = save(&conn, &input);
+    drop(conn);
+    crate::widget::changed_by(&window);
+    r
 }
 
 #[tauri::command]
-pub fn delete_category(state: State<AppState>, id: String) -> Result<(), String> {
+pub fn delete_category(window: tauri::WebviewWindow, state: State<AppState>, id: String) -> Result<(), String> {
     let conn = state.db.lock().map_err(map_err)?;
-    delete(&conn, &id)
+    let r = delete(&conn, &id);
+    drop(conn);
+    crate::widget::changed_by(&window);
+    r
 }
 
 #[tauri::command]
 pub fn set_activity_category(
+    window: tauri::WebviewWindow,
     state: State<AppState>,
     activity_id: String,
     category_id: Option<String>,
 ) -> Result<(), String> {
     let conn = state.db.lock().map_err(map_err)?;
-    assign_category(&conn, &activity_id, category_id.as_deref())
+    let r = assign_category(&conn, &activity_id, category_id.as_deref());
+    drop(conn);
+    crate::widget::changed_by(&window);
+    r
 }
 
 #[tauri::command]
 pub fn set_activity_color(
+    window: tauri::WebviewWindow,
     state: State<AppState>,
     activity_id: String,
     color: String,
 ) -> Result<(), String> {
     let conn = state.db.lock().map_err(map_err)?;
-    assign_color(&conn, &activity_id, &color)
+    let r = assign_color(&conn, &activity_id, &color);
+    drop(conn);
+    crate::widget::changed_by(&window);
+    r
 }
 
 #[cfg(test)]
