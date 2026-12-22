@@ -43,10 +43,10 @@ html.is-widget #root {
 /* ── 헤더 ───────────────────────────────── */
 .widget__bar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 11px 10px 10px 8px;
+  padding: 8px;
   border-bottom: 1px solid var(--w-hairline);
   cursor: grab;
 }
@@ -58,6 +58,7 @@ html.is-widget #root {
   flex: 1;
 }
 .widget__date {
+  white-space: nowrap;
   font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -67,33 +68,26 @@ html.is-widget #root {
   color: var(--ds-muted);
 }
 .widget__sub {
-  margin-top: 2px;
+  margin-top: 1px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ds-muted);
   font-variant-numeric: tabular-nums;
 }
 .widget__tools {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   flex: none;
-}
-.widget__clock {
-  margin-right: 2px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ds-muted);
-  font-variant-numeric: tabular-nums;
 }
 .widget__btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   background: transparent;
   border: none;
@@ -107,8 +101,13 @@ html.is-widget #root {
   background: var(--ds-cell-hover);
   color: var(--ds-text);
 }
+.widget__btn:active {
+  background: var(--ds-accent-soft);
+}
+/* 켜진 단추: 색뿐 아니라 바탕으로도 구분된다 */
 .widget__btn.is-on {
   color: var(--ds-accent);
+  background: var(--ds-accent-soft);
 }
 .widget__btn:focus-visible,
 .widget__today:focus-visible,
@@ -116,30 +115,19 @@ html.is-widget #root {
   outline: 2px solid var(--ds-accent);
   outline-offset: 1px;
 }
-/* 날짜 넘기기 화살표는 머리말에 마우스를 올렸을 때만 또렷하게 */
 .widget__nav {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 2px;
   min-width: 0;
 }
-.widget__nav > .widget__btn {
-  margin-top: 1px;
-  opacity: 0.35;
-}
-.widget__bar:hover .widget__nav > .widget__btn,
-.widget__nav > .widget__btn:focus-visible {
-  opacity: 1;
-}
 .widget__rel {
-  margin-left: 6px;
-  font-size: 11px;
   font-weight: 700;
   color: var(--ds-accent);
 }
 .widget__today {
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
@@ -205,7 +193,7 @@ html.is-widget #root {
   font-weight: 700;
 }
 .w-item__end {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ds-muted);
 }
 
@@ -214,20 +202,47 @@ html.is-widget #root {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 2px;
 }
 .w-item__progress {
   display: block;
-  height: 3px;
-  border-radius: 3px;
-  background: var(--w-hairline);
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: var(--ds-accent-soft);
   overflow: hidden;
 }
 .w-item__progress > span {
   display: block;
   height: 100%;
-  border-radius: 3px;
   background: var(--ds-accent);
+  transform-origin: left;
+}
+/* 지금 일정: 한눈에 이름과 남은 시간이 먼저 읽히게 */
+.w-item__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.w-item__left {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ds-accent);
+  font-variant-numeric: tabular-nums;
+}
+.w-item__range,
+.w-item__in {
+  font-size: 12px;
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+}
+.w-item__in {
+  flex: none;
+}
+.w-item:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: -2px;
 }
 .widget__past {
   display: flex;
@@ -236,7 +251,7 @@ html.is-widget #root {
   width: 100%;
   padding: 5px 9px;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ds-muted);
   background: transparent;
@@ -261,6 +276,7 @@ html.is-widget #root {
   padding: 10px 12px;
 }
 .w-item__label {
+  flex: 1;
   min-width: 0;
   font-size: var(--ds-font-sm);
   font-weight: 600;
@@ -269,33 +285,26 @@ html.is-widget #root {
   text-overflow: ellipsis;
 }
 
-.w-item__tag {
-  flex: none;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 999px;
-  color: var(--ds-muted);
-  border: 1px solid var(--w-hairline);
-}
-.w-item__tag--now {
-  color: var(--ds-accent-ink);
-  background: var(--ds-accent);
-  border-color: transparent;
-}
-
 /* 상태: 지난 일정은 흐리게, 진행 중은 강조 */
 .w-item--past {
-  opacity: 0.6;
+  opacity: 0.75;
 }
-.w-item--now {
+.w-item--now,
+.w-item--now:hover {
   background: var(--w-now);
+  padding: 11px 12px;
+  margin-bottom: 4px;
 }
-.w-item--now .w-item__bar {
-  width: 4px;
+/* 강조 바탕 위에서는 흐린 글자의 대비가 모자라 글자색을 섞는다 */
+.w-item--now .w-item__range {
+  color: color-mix(in srgb, var(--ds-text) 60%, var(--ds-muted));
 }
-.w-item--now .w-item__start {
-  color: var(--ds-accent);
+.w-item--now .w-item__left {
+  color: color-mix(in srgb, var(--ds-accent) 80%, var(--ds-text));
+}
+.w-item--now .w-item__label {
+  font-size: 16px;
+  font-weight: 700;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -308,38 +317,53 @@ html.is-widget #root {
 
 /* ── 빠른 추가 ───────────────────────────── */
 .wq {
-  padding: 8px 8px 2px;
-  border-bottom: 1px solid var(--w-hairline);
+  padding: 6px;
+  border-top: 1px solid var(--w-hairline);
+}
+.wq__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  color: var(--ds-muted);
+}
+.wq__field:hover {
+  background: var(--ds-cell-hover);
+}
+.wq__field:focus-within {
+  background: var(--ds-cell-hover);
+  border-color: var(--ds-accent);
+}
+.wq__field svg {
+  flex: none;
 }
 .wq__input {
-  width: 100%;
-  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
   font: inherit;
-  font-size: 12px;
-  padding: 7px 10px;
-  border-radius: 9px;
-  border: 1px solid var(--w-hairline);
-  background: var(--ds-cell-hover);
+  font-size: 13px;
+  padding: 0;
+  border: none;
+  background: transparent;
   color: var(--ds-text);
   outline: none;
-  margin-bottom: 6px;
 }
 .wq__input::placeholder {
   color: var(--ds-muted);
 }
-.wq__input:focus {
-  border-color: var(--ds-accent);
-}
 .wq__msg {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ds-muted);
-  padding: 0 4px 6px;
+  padding: 4px 6px;
 }
 .wq__msg--err {
   color: var(--ds-danger, #e5484d);
 }
 .wq__found {
-  padding: 0 2px 6px;
+  padding: 6px 2px 2px;
 }
 .wq__list {
   list-style: none;
@@ -372,7 +396,7 @@ html.is-widget #root {
 }
 .wq__err {
   width: 100%;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ds-danger, #e5484d);
 }
 .wq__actions {
@@ -382,14 +406,15 @@ html.is-widget #root {
 }
 .wq__engine {
   flex: 1;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ds-muted);
 }
 .wq__btn {
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  padding: 4px 10px;
+  min-height: 28px;
+  padding: 0 12px;
   border-radius: 7px;
   border: 1px solid var(--w-hairline);
   background: transparent;
@@ -417,8 +442,8 @@ html.is-widget #root {
   outline-offset: 1px;
 }
 .widget__saved {
-  margin: 6px 8px 0;
-  font-size: 11px;
+  margin: 2px 14px 8px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ds-accent);
 }

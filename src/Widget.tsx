@@ -223,12 +223,15 @@ export function Widget() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     setOffset(Math.round((fromISO(first.date).getTime() - today.getTime()) / 86_400_000));
-    setSavedMsg(saved.length > 1 ? `${saved.length}개 저장했습니다` : `‘${first.label}’ 저장했습니다`);
+    setSavedMsg(
+      saved.length > 1
+        ? `일정 ${saved.length}개를 저장했습니다`
+        : `${blockToTime(first.start_block)} ${first.label}, 저장했습니다`
+    );
   };
 
   const dateLabel = `${day.getMonth() + 1}월 ${day.getDate()}일`;
   const rel = offset === -1 ? "어제" : offset === 1 ? "내일" : null;
-  const clock = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
   // 위젯(단추 제외)을 "클릭"하면 숨겨진 메인 창을 다시 띄운다(일정이면 그 칸으로).
   // 끌어서 옮긴 경우에는 띄우지 않는다 — 드래그 영역으로 창을 옮기면 창이
@@ -236,6 +239,10 @@ export function Widget() {
   // 영향받지 않는 화면 좌표(screenX/Y)로 실제 이동량을 잰다.
   const pressRef = useRef<{ x: number; y: number } | null>(null);
   const DRAG_SLOP = 5; // px
+
+  const openEvent = (ev: EventDto) => {
+    invoke("open_in_main", { date: ev.date, startBlock: ev.start_block }).catch(() => {});
+  };
 
   const onWidgetMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -251,7 +258,7 @@ export function Widget() {
     // 일정을 눌렀으면 메인 창에서 그 날·그 칸으로 간다. 나머지는 메인 창만 띄운다.
     const id = (e.target as HTMLElement).closest<HTMLElement>("[data-open]")?.dataset.open;
     const ev = id ? events.find((x) => x.id === id) : undefined;
-    if (ev) invoke("open_in_main", { date: ev.date, startBlock: ev.start_block }).catch(() => {});
+    if (ev) openEvent(ev);
     else invoke("show_main_window").catch(() => {});
   };
 
@@ -271,9 +278,9 @@ export function Widget() {
             <div className="widget__date" data-tauri-drag-region>
               {dateLabel}
               <span className="widget__dow"> ({WEEKDAY_LABELS[weekdayIndex(day)]})</span>
-              {rel && <span className="widget__rel">{rel}</span>}
             </div>
             <div className="widget__sub" data-tauri-drag-region>
+              {rel && <span className="widget__rel">{rel} · </span>}
               {summaryLine(items, isToday)}
             </div>
           </div>
@@ -282,9 +289,7 @@ export function Widget() {
           </ToolButton>
         </div>
         <div className="widget__tools">
-          {isToday ? (
-            <time className="widget__clock">{clock}</time>
-          ) : (
+          {!isToday && (
             <button
               className="widget__today"
               onMouseDown={(e) => e.stopPropagation()}
@@ -297,14 +302,14 @@ export function Widget() {
             </button>
           )}
           <ToolButton
-            label={compact ? "전체 보기" : "간단히 보기 (지금·다음만)"}
+            label={compact ? "모든 일정 보기" : "지금·다음 일정만 보기"}
             active={compact}
             onClick={() => setMode(pinned, !compact)}
           >
             <Icon d={COMPACT} />
           </ToolButton>
           <ToolButton
-            label={pinned ? "고정 풀기" : "다른 창 위에 고정"}
+            label={pinned ? "항상 위에 두기 끄기" : "항상 위에 두기"}
             active={pinned}
             onClick={() => setMode(!pinned, compact)}
           >
@@ -315,11 +320,6 @@ export function Widget() {
           </ToolButton>
         </div>
       </header>
-
-      {(!compact || adding) && (
-        <WidgetQuickAdd ref={addRef} onSaved={onSaved} onEscape={() => setAdding(false)} />
-      )}
-      {savedMsg && <div className="widget__saved" role="status">{savedMsg}</div>}
 
       <div className="widget__list">
         {!compact && pastCount > 0 && (
@@ -335,14 +335,14 @@ export function Widget() {
             <span className={`widget__chev${showPast ? " is-open" : ""}`}>
               <Icon d={CHEVRON} size={12} />
             </span>
-            지난 일정 {pastCount}개
+            지난 일정 {pastCount}개 {showPast ? "접기" : "보기"}
           </button>
         )}
         {shown.length === 0 ? (
           <div className="widget__empty">
             {!compact && <CalendarIcon />}
             <span>
-              {items.length > 0 ? "남은 일정이 없습니다" : isToday ? "오늘 일정이 없습니다" : "일정이 없습니다"}
+              {items.length > 0 ? "오늘 남은 일정이 없습니다" : isToday ? "오늘은 일정이 없습니다" : "이날은 일정이 없습니다"}
             </span>
           </div>
         ) : (
@@ -351,32 +351,50 @@ export function Widget() {
               key={e.id}
               className={`w-item w-item--${status}`}
               data-open={e.id}
+              role="button"
+              tabIndex={0}
               title="메인 창에서 열기"
+              onKeyDown={(k) => {
+                if (k.key !== "Enter" && k.key !== " ") return;
+                k.preventDefault();
+                openEvent(e);
+              }}
             >
               <span
                 className="w-item__bar"
                 style={{ background: shownColor(e.color) ?? "var(--ds-event-default)" }}
               />
-              <div className="w-item__time">
-                <span className="w-item__start">{blockToTime(e.start_block)}</span>
-                <span className="w-item__end">{blockToTime(e.start_block + e.span)}</span>
-              </div>
-              <div className="w-item__main">
-                <span className="w-item__label">{e.label}</span>
-                {status === "now" && (
-                  <span className="w-item__progress" aria-hidden="true">
-                    <span style={{ width: `${Math.round(progress * 100)}%` }} />
+              {status === "now" ? (
+                <div className="w-item__main">
+                  <div className="w-item__row">
+                    <span className="w-item__label">{e.label}</span>
+                    <span className="w-item__left">{minutesText(minutesLeft)} 남음</span>
+                  </div>
+                  <span className="w-item__range">
+                    {blockToTime(e.start_block)}–{blockToTime(e.start_block + e.span)}
                   </span>
-                )}
-              </div>
-              {status === "now" && (
-                <span className="w-item__tag w-item__tag--now">{minutesText(minutesLeft)} 남음</span>
+                  <span className="w-item__progress" aria-hidden="true">
+                    <span style={{ transform: `scaleX(${progress})` }} />
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="w-item__time">
+                    <span className="w-item__start">{blockToTime(e.start_block)}</span>
+                    <span className="w-item__end">{blockToTime(e.start_block + e.span)}</span>
+                  </div>
+                  <span className="w-item__label">{e.label}</span>
+                  {isNext && <span className="w-item__in">{minutesText(minutesLeft)} 뒤</span>}
+                </>
               )}
-              {isNext && <span className="w-item__tag">{minutesText(minutesLeft)} 뒤</span>}
             </div>
           ))
         )}
       </div>
+      {savedMsg && <div className="widget__saved" role="status">{savedMsg}</div>}
+      {(!compact || adding) && (
+        <WidgetQuickAdd ref={addRef} onSaved={onSaved} onEscape={() => setAdding(false)} />
+      )}
     </div>
   );
 }

@@ -72,9 +72,11 @@ export const WidgetQuickAdd = forwardRef<
     }
   };
 
+  // 쓴 문장은 남겨 두고 바로 고칠 수 있게 입력칸으로 돌아간다.
   const cancel = () => {
     setFound(null);
     setErr(null);
+    inputRef.current?.focus();
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -100,23 +102,28 @@ export const WidgetQuickAdd = forwardRef<
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      <input
-        ref={inputRef}
-        className="wq__input"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          if (found) setFound(null); // 고치면 다시 읽어야 한다
-          setErr(null);
-        }}
-        onKeyDown={onKeyDown}
-        placeholder="빠른 추가 · 내일 3시 치과 30분"
-        aria-label="빠른 추가"
-        disabled={busy === "save"}
-        spellCheck={false}
-      />
-      {busy === "parse" && <div className="wq__msg">읽는 중…</div>}
-      {err && <div className="wq__msg wq__msg--err">{err}</div>}
+      <div className="wq__field">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        <input
+          ref={inputRef}
+          className="wq__input"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (found) setFound(null); // 고치면 다시 읽어야 한다
+            setErr(null);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder="일정 추가, 예: 내일 3시 치과 30분"
+          aria-label="빠른 추가"
+          disabled={busy === "save"}
+          spellCheck={false}
+        />
+      </div>
+      {busy === "parse" && <div className="wq__msg" role="status">날짜와 시각을 읽는 중…</div>}
+      {err && <div className="wq__msg wq__msg--err" role="alert">{err}</div>}
       {found && (
         <div className="wq__found">
           <ul className="wq__list">
@@ -132,12 +139,12 @@ export const WidgetQuickAdd = forwardRef<
             ))}
           </ul>
           <div className="wq__actions">
-            <span className="wq__engine">{found.engine === "llm" ? "AI가 읽음" : "앱이 읽음"}</span>
+            <span className="wq__engine">{ok ? (found.engine === "llm" ? "AI가 읽었습니다. 맞나요?" : "이대로 저장할까요?") : "문장을 고쳐 주세요"}</span>
             <button className="wq__btn" onClick={cancel}>
-              취소
+              다시 쓰기
             </button>
             <button className="wq__btn wq__btn--primary" onClick={save} disabled={!ok || busy !== null}>
-              {busy === "save" ? "저장 중…" : "저장 ↵"}
+              {busy === "save" ? "저장 중…" : "일정 저장 ↵"}
             </button>
           </div>
         </div>

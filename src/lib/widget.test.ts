@@ -64,10 +64,9 @@ describe("texts", () => {
     expect(minutesText(65)).toBe("1시간 5분");
   });
   it("summarises the day", () => {
-    expect(summaryLine(dayItems(day, 10 * 60 + 10), true)).toBe("지금 메일 · 20분 남음");
-    expect(summaryLine(dayItems(day, 8 * 60), true)).toBe("다음 운동까지 1시간");
-    expect(summaryLine(dayItems(day, 23 * 60), true)).toBe("오늘 일정을 모두 마쳤습니다");
+    expect(summaryLine(dayItems(day, 10 * 60 + 10), true)).toBe("남은 일정 2개");
+    expect(summaryLine(dayItems(day, 23 * 60), true)).toBe("남은 일정 없음");
     expect(summaryLine(dayItems(day, null), false)).toBe("일정 3개");
-    expect(summaryLine([], true)).toBe("오늘");
+    expect(summaryLine([], true)).toBe("일정 없음");
   });
 });

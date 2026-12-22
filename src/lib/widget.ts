@@ -64,13 +64,13 @@ export function minutesText(min: number): string {
   return h ? `${h}시간` : `${r}분`;
 }
 
-/** 머리말 아래 한 줄: 지금 하는 일 또는 다음 일까지 남은 시간. */
+/**
+ * 머리말 아래 한 줄. 남은 시간은 목록에 이미 있으니 되풀이하지 않고, 목록만 봐서는
+ * 알기 어려운 개수를 적는다. 시간이 지났다고 "마쳤다"고 단정하지 않는다.
+ */
 export function summaryLine(items: WidgetItem[], isToday: boolean): string {
-  if (items.length === 0) return isToday ? "오늘" : "일정 없음";
+  if (items.length === 0) return "일정 없음";
   if (!isToday) return `일정 ${items.length}개`;
-  const now = items.find((i) => i.status === "now");
-  if (now) return `지금 ${now.e.label} · ${minutesText(now.minutesLeft)} 남음`;
-  const next = items.find((i) => i.isNext);
-  if (next) return `다음 ${next.e.label}까지 ${minutesText(next.minutesLeft)}`;
-  return "오늘 일정을 모두 마쳤습니다";
+  const left = items.filter((i) => i.status !== "past").length;
+  return left > 0 ? `남은 일정 ${left}개` : "남은 일정 없음";
 }
