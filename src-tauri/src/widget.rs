@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const PREFS_KEY: &str = "widget_prefs";
 pub const LABEL: &str = "widget";
-const DEFAULT_WIDTH: f64 = 300.0;
+const DEFAULT_WIDTH: f64 = 320.0;
 const MIN_WIDTH: f64 = 240.0;
 const MAX_WIDTH: f64 = 520.0;
 

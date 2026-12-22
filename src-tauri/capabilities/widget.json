@@ -11,6 +11,7 @@
     "core:window:allow-set-size",
     "core:window:allow-close",
     "allow-get-week",
+    "allow-get-range",
     "allow-startup-status",
     "allow-show-main-window",
     "allow-widget-get-prefs",

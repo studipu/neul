@@ -6,34 +6,33 @@ import { listen } from "@tauri-apps/api/event";
 import * as api from "./lib/api";
 import type { EventDto } from "./types";
 import { shownColor } from "./lib/palette";
-import {
-  blockToTime,
-  mondayOf,
-  nowBlock,
-  toISO,
-  WEEKDAY_LABELS,
-  weekdayIndex,
-} from "./lib/time";
+import { addDays, blockToTime, toISO, WEEKDAY_LABELS, weekdayIndex } from "./lib/time";
+import { dayItems, minutesText, summaryLine, visibleItems } from "./lib/widget";
 import "./Widget.css";
 
-type Status = "past" | "now" | "upcoming";
-
-function CloseIcon() {
+function Icon({ d, size = 14 }: { d: string; size?: number }) {
   return (
     <svg
-      width="14"
-      height="14"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.2"
+      strokeWidth="2"
       strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M6 6l12 12M18 6L6 18" />
+      <path d={d} />
     </svg>
   );
 }
+const CLOSE = "M6 6l12 12M18 6L6 18";
+const PREV = "M15 6l-6 6 6 6";
+const NEXT = "M9 6l6 6-6 6";
+const PIN = "M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7";
+const COMPACT = "M5 8h14M5 12h14M5 16h9";
+const CHEVRON = "M9 6l6 6-6 6";
 
 function CalendarIcon() {
   return (
@@ -54,12 +53,43 @@ function CalendarIcon() {
   );
 }
 
-/** 떠 있는 미니 위젯 — 오늘 일정을 글랜스(읽기 전용). 글라스모피즘 + 지금/다음 강조. */
+/** 위젯 안 단추: 누름이 위젯 클릭(메인 창 띄우기)으로 번지지 않게 막는다. */
+function ToolButton(props: {
+  label: string;
+  onClick: () => void;
+  active?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      className={`widget__btn${props.active ? " is-on" : ""}`}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        props.onClick();
+      }}
+      aria-label={props.label}
+      aria-pressed={props.active}
+      title={props.label}
+    >
+      {props.children}
+    </button>
+  );
+}
+
+/** 떠 있는 미니 위젯 — 하루 일정 글랜스. 지금 일정의 남은 시간, 핀·간단 모드, 날짜 넘기기. */
 export function Widget() {
   const [events, setEvents] = useState<EventDto[]>([]);
   const [now, setNow] = useState<Date>(() => new Date());
-  const wd = weekdayIndex(now);
+  const [offset, setOffset] = useState(0); // 오늘에서 며칠 떨어진 날을 보는가
+  const [showPast, setShowPast] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [compact, setCompact] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+
+  const day = useMemo(() => addDays(now, offset), [now, offset]);
+  const iso = toISO(day);
+  const isToday = offset === 0;
 
   // 메인 창에서 고른 테마를 따른다.
   useEffect(() => {
@@ -67,21 +97,35 @@ export function Widget() {
     document.documentElement.dataset.theme = t;
   }, []);
 
-  // 오늘 일정 로드 + 갱신. 현재 시각은 30초마다 갱신(지금/다음 판정용).
+  useEffect(() => {
+    api
+      .widgetGetPrefs()
+      .then((p) => {
+        setPinned(p.pinned);
+        setCompact(p.compact);
+      })
+      .catch(() => {});
+  }, []);
+
+  const setMode = (p: boolean, c: boolean) => {
+    setPinned(p);
+    setCompact(c);
+    api.widgetSetMode(p, c).catch(() => {});
+  };
+
+  // 보는 날의 일정 로드 + 갱신. 현재 시각은 30초마다(지금/다음 판정용).
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
-        const all = await api.getWeek(toISO(mondayOf(new Date())));
-        if (!alive) return;
-        setEvents(all.filter((e) => e.weekday === wd));
+        const evs = await api.getRange(iso, iso);
+        if (alive) setEvents(evs);
       } catch {
         /* 백엔드 미준비 시 무시 */
       }
     };
     load();
     const reload = setInterval(load, 60_000);
-    const tick = setInterval(() => setNow(new Date()), 30_000);
     const onFocus = () => {
       load();
       setNow(new Date());
@@ -93,53 +137,48 @@ export function Widget() {
     );
     return () => {
       alive = false;
-      offs.forEach((p) => p.then((f) => f()));
       clearInterval(reload);
-      clearInterval(tick);
       window.removeEventListener("focus", onFocus);
+      offs.forEach((p) => p.then((f) => f()));
     };
-  }, [wd]);
+  }, [iso]);
 
-  const curBlock = nowBlock(now);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(tick);
+  }, []);
 
-  const items = useMemo(() => {
-    const sorted = [...events].sort((a, b) => a.start_block - b.start_block);
-    let nextMarked = false;
-    return sorted.map((e) => {
-      const end = e.start_block + e.span;
-      let status: Status;
-      if (curBlock >= e.start_block && curBlock < end) status = "now";
-      else if (end <= curBlock) status = "past";
-      else status = "upcoming";
-      const isNext = status === "upcoming" && !nextMarked;
-      if (isNext) nextMarked = true;
-      return { e, status, isNext };
-    });
-  }, [events, curBlock]);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const items = useMemo(() => dayItems(events, isToday ? nowMin : null), [events, isToday, nowMin]);
+  const shown = visibleItems(items, { compact, showPast });
+  const pastCount = items.filter((i) => i.status === "past").length;
 
   // 창 높이를 내용에 맞춘다(네이티브 위젯처럼 빈 박스 없이). 너비는 사용자가
   // 가장자리를 끌어 정한 값을 그대로 둔다(앱이 기억한다).
   useEffect(() => {
     const el = rootRef.current;
-    if (!el) return;
-    const h = Math.ceil(el.offsetHeight);
-    if (h < 80) return;
-    try {
-      getCurrentWebviewWindow()
-        .setSize(new LogicalSize(window.innerWidth, h))
-        .catch(() => {});
-    } catch {
-      /* 비-Tauri(미리보기)에서는 무시 */
-    }
-  }, [items.length]);
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      const h = Math.ceil(el.offsetHeight);
+      if (h < 60) return;
+      try {
+        getCurrentWebviewWindow()
+          .setSize(new LogicalSize(window.innerWidth, h))
+          .catch(() => {});
+      } catch {
+        /* 비-Tauri(미리보기)에서는 무시 */
+      }
+    };
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-  const remaining = items.filter((i) => i.status !== "past").length;
-  const dateLabel = `${now.getMonth() + 1}월 ${now.getDate()}일`;
-  const clock = `${String(now.getHours()).padStart(2, "0")}:${String(
-    now.getMinutes()
-  ).padStart(2, "0")}`;
+  const dateLabel = `${day.getMonth() + 1}월 ${day.getDate()}일`;
+  const rel = offset === -1 ? "어제" : offset === 1 ? "내일" : null;
+  const clock = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
-  // 위젯(닫기 버튼 제외)을 "클릭"하면 숨겨진 메인 창을 다시 띄운다.
+  // 위젯(단추 제외)을 "클릭"하면 숨겨진 메인 창을 다시 띄운다.
   // 끌어서 옮긴 경우에는 띄우지 않는다 — 드래그 영역으로 창을 옮기면 창이
   // 커서를 따라오기 때문에 clientX/Y는 거의 그대로다. 그래서 창 이동에
   // 영향받지 않는 화면 좌표(screenX/Y)로 실제 이동량을 잰다.
@@ -162,46 +201,91 @@ export function Widget() {
 
   return (
     <div
-      className="widget"
+      className={`widget${compact ? " widget--compact" : ""}`}
       ref={rootRef}
       onMouseDown={onWidgetMouseDown}
       onClick={onWidgetClick}
     >
       <header className="widget__bar" data-tauri-drag-region>
-        <div className="widget__head" data-tauri-drag-region>
-          <div className="widget__date" data-tauri-drag-region>
-            {dateLabel}
-            <span className="widget__dow"> ({WEEKDAY_LABELS[wd]})</span>
+        <div className="widget__nav">
+          <ToolButton label="전날" onClick={() => setOffset((o) => o - 1)}>
+            <Icon d={PREV} />
+          </ToolButton>
+          <div className="widget__head" data-tauri-drag-region>
+            <div className="widget__date" data-tauri-drag-region>
+              {dateLabel}
+              <span className="widget__dow"> ({WEEKDAY_LABELS[weekdayIndex(day)]})</span>
+              {rel && <span className="widget__rel">{rel}</span>}
+            </div>
+            <div className="widget__sub" data-tauri-drag-region>
+              {summaryLine(items, isToday)}
+            </div>
           </div>
-          <div className="widget__sub" data-tauri-drag-region>
-            {events.length > 0 ? `일정 ${events.length}개 · 남은 ${remaining}개` : "오늘"}
-          </div>
+          <ToolButton label="다음 날" onClick={() => setOffset((o) => o + 1)}>
+            <Icon d={NEXT} />
+          </ToolButton>
         </div>
         <div className="widget__tools">
-          <time className="widget__clock">{clock}</time>
-          <button
-            className="widget__x"
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation(); // 닫기는 메인 창 띄우기로 이어지지 않게
-              getCurrentWebviewWindow().close();
-            }}
-            aria-label="위젯 닫기"
-            title="닫기"
+          {isToday ? (
+            <time className="widget__clock">{clock}</time>
+          ) : (
+            <button
+              className="widget__today"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setOffset(0);
+              }}
+            >
+              오늘
+            </button>
+          )}
+          <ToolButton
+            label={compact ? "전체 보기" : "간단히 보기 (지금·다음만)"}
+            active={compact}
+            onClick={() => setMode(pinned, !compact)}
           >
-            <CloseIcon />
-          </button>
+            <Icon d={COMPACT} />
+          </ToolButton>
+          <ToolButton
+            label={pinned ? "고정 풀기" : "다른 창 위에 고정"}
+            active={pinned}
+            onClick={() => setMode(!pinned, compact)}
+          >
+            <Icon d={PIN} />
+          </ToolButton>
+          <ToolButton label="위젯 닫기" onClick={() => getCurrentWebviewWindow().close()}>
+            <Icon d={CLOSE} />
+          </ToolButton>
         </div>
       </header>
 
       <div className="widget__list">
-        {items.length === 0 ? (
+        {!compact && pastCount > 0 && (
+          <button
+            className="widget__past"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowPast((v) => !v);
+            }}
+            aria-expanded={showPast}
+          >
+            <span className={`widget__chev${showPast ? " is-open" : ""}`}>
+              <Icon d={CHEVRON} size={12} />
+            </span>
+            지난 일정 {pastCount}개
+          </button>
+        )}
+        {shown.length === 0 ? (
           <div className="widget__empty">
-            <CalendarIcon />
-            <span>오늘 일정이 없습니다</span>
+            {!compact && <CalendarIcon />}
+            <span>
+              {items.length > 0 ? "남은 일정이 없습니다" : isToday ? "오늘 일정이 없습니다" : "일정이 없습니다"}
+            </span>
           </div>
         ) : (
-          items.map(({ e, status, isNext }) => (
+          shown.map(({ e, status, isNext, minutesLeft, progress }) => (
             <div key={e.id} className={`w-item w-item--${status}`}>
               <span
                 className="w-item__bar"
@@ -209,13 +293,20 @@ export function Widget() {
               />
               <div className="w-item__time">
                 <span className="w-item__start">{blockToTime(e.start_block)}</span>
-                <span className="w-item__end">
-                  {blockToTime(e.start_block + e.span)}
-                </span>
+                <span className="w-item__end">{blockToTime(e.start_block + e.span)}</span>
               </div>
-              <span className="w-item__label">{e.label}</span>
-              {status === "now" && <span className="w-item__tag w-item__tag--now">지금</span>}
-              {isNext && <span className="w-item__tag">다음</span>}
+              <div className="w-item__main">
+                <span className="w-item__label">{e.label}</span>
+                {status === "now" && (
+                  <span className="w-item__progress" aria-hidden="true">
+                    <span style={{ width: `${Math.round(progress * 100)}%` }} />
+                  </span>
+                )}
+              </div>
+              {status === "now" && (
+                <span className="w-item__tag w-item__tag--now">{minutesText(minutesLeft)} 남음</span>
+              )}
+              {isNext && <span className="w-item__tag">{minutesText(minutesLeft)} 뒤</span>}
             </div>
           ))
         )}
