@@ -183,7 +183,7 @@ export function Widget() {
   const rel = offset === -1 ? "어제" : offset === 1 ? "내일" : null;
   const clock = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 
-  // 위젯(단추 제외)을 "클릭"하면 숨겨진 메인 창을 다시 띄운다.
+  // 위젯(단추 제외)을 "클릭"하면 숨겨진 메인 창을 다시 띄운다(일정이면 그 칸으로).
   // 끌어서 옮긴 경우에는 띄우지 않는다 — 드래그 영역으로 창을 옮기면 창이
   // 커서를 따라오기 때문에 clientX/Y는 거의 그대로다. 그래서 창 이동에
   // 영향받지 않는 화면 좌표(screenX/Y)로 실제 이동량을 잰다.
@@ -201,7 +201,11 @@ export function Widget() {
     if (!p) return; // 이 위젯에서 시작된 누름이 아니면 무시
     const moved = Math.abs(e.screenX - p.x) + Math.abs(e.screenY - p.y);
     if (moved > DRAG_SLOP) return; // 끌어서 옮긴 것 → 창을 띄우지 않는다
-    invoke("show_main_window").catch(() => {});
+    // 일정을 눌렀으면 메인 창에서 그 날·그 칸으로 간다. 나머지는 메인 창만 띄운다.
+    const id = (e.target as HTMLElement).closest<HTMLElement>("[data-open]")?.dataset.open;
+    const ev = id ? events.find((x) => x.id === id) : undefined;
+    if (ev) invoke("open_in_main", { date: ev.date, startBlock: ev.start_block }).catch(() => {});
+    else invoke("show_main_window").catch(() => {});
   };
 
   return (
@@ -291,7 +295,12 @@ export function Widget() {
           </div>
         ) : (
           shown.map(({ e, status, isNext, minutesLeft, progress }) => (
-            <div key={e.id} className={`w-item w-item--${status}`}>
+            <div
+              key={e.id}
+              className={`w-item w-item--${status}`}
+              data-open={e.id}
+              title="메인 창에서 열기"
+            >
               <span
                 className="w-item__bar"
                 style={{ background: shownColor(e.color) ?? "var(--ds-event-default)" }}

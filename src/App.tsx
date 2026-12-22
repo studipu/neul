@@ -445,6 +445,29 @@ export default function App() {
       un?.();
     };
   }, [reload]);
+  // 위젯에서 일정을 누르면: 그 주의 주간 화면에서 그 칸을 선택한다.
+  useEffect(() => {
+    let alive = true;
+    let un: (() => void) | undefined;
+    listen<{ date: string; start_block: number }>("focus-at", (e) => {
+      const d = fromISO(e.payload.date);
+      const b = e.payload.start_block;
+      setView("week");
+      setWeekStart(mondayOf(d));
+      setAnchor(null);
+      setEditing(null);
+      if (b < DAY_RANGE[0] || b > DAY_RANGE[1]) setShowDawn(true);
+      setSelected({ col: weekdayIndex(d), block: b });
+      setTimeout(focusBoard, 0);
+    })
+      .then((f) => (alive ? (un = f) : f()))
+      .catch(() => {});
+    return () => {
+      alive = false;
+      un?.();
+    };
+  }, []);
+
   // 다른 창(위젯)에서 일정·카테고리를 바꾸면 다시 읽는다. 되돌리기 기록은 그 변경을
   // 모르므로 비운다 — 남겨 두면 되돌릴 때 위젯에서 넣은 일정을 지울 수 있다.
   useEffect(() => {

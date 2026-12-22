@@ -42,7 +42,7 @@ function walk(dir) {
 /** 파일에서 부르는 커맨드: 직접 invoke + api.ts 함수 호출. */
 function commandsIn(file) {
   const src = read(file);
-  const out = new Set([...src.matchAll(/invoke\("([a-z_]+)"/g)].map((m) => m[1]));
+  const out = new Set([...src.matchAll(/invoke(?:<[^>]*>)?\("([a-z_]+)"/g)].map((m) => m[1]));
   if (file !== "src/lib/api.ts")
     for (const [fn, cmd] of Object.entries(fnToCmd))
       if (new RegExp(`\\b(?:api\\.)?${fn}\\(`).test(src)) out.add(cmd);
