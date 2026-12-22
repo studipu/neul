@@ -105,10 +105,15 @@ export function Widget() {
   const iso = toISO(day);
   const isToday = offset === 0;
 
-  // 메인 창에서 고른 테마를 따른다.
+  // 메인 창에서 고른 테마를 따른다(열려 있는 동안 바꿔도).
   useEffect(() => {
-    const t = (localStorage.getItem("theme") as "dark" | "light") || "dark";
-    document.documentElement.dataset.theme = t;
+    const apply = () => {
+      document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark";
+    };
+    apply();
+    // 다른 창이 저장소를 바꾸면 storage 이벤트가 온다.
+    window.addEventListener("storage", apply);
+    return () => window.removeEventListener("storage", apply);
   }, []);
 
   useEffect(() => {
