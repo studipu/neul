@@ -7,6 +7,7 @@ mod gcal;
 mod llm;
 mod models;
 mod ollama;
+mod quick;
 mod recovery;
 mod time;
 mod transfer;
@@ -387,6 +388,8 @@ pub fn run() {
             widget::widget_get_prefs,
             widget::widget_set_mode,
             widget::open_in_main,
+            quick::widget_parse,
+            quick::widget_commit,
             client_log,
             autostart_get,
             autostart_set,

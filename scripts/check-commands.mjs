@@ -50,12 +50,14 @@ function commandsIn(file) {
 }
 
 // 위젯 창에서 실행되는 파일. 나머지는 모두 메인 창.
-const widgetFiles = ["src/main.tsx", "src/Widget.tsx", "src/Recovery.tsx"];
+// 위젯 창에서만 쓰는 파일은 메인 창 검사에서 뺀다.
+const widgetOnly = ["src/Widget.tsx", "src/WidgetQuickAdd.tsx"];
+const widgetFiles = ["src/main.tsx", "src/Recovery.tsx", ...widgetOnly];
 const widgetOnlyRender = { "src/Recovery.tsx": new Set() }; // 위젯은 Recovery 중 WidgetUnavailable 만 쓰고, 그건 커맨드를 부르지 않는다
 const need = { main: new Set(), widget: new Set() };
 for (const f of walk("src")) {
   const cmds = commandsIn(f);
-  if (f !== "src/Widget.tsx") cmds.forEach((c) => need.main.add(c));
+  if (!widgetOnly.includes(f)) cmds.forEach((c) => need.main.add(c));
   if (widgetFiles.includes(f)) (widgetOnlyRender[f] ?? cmds).forEach((c) => need.widget.add(c));
 }
 for (const [win, cmds] of Object.entries(need))

@@ -305,3 +305,120 @@ html.is-widget #root {
     transition: none;
   }
 }
+
+/* ── 빠른 추가 ───────────────────────────── */
+.wq {
+  padding: 8px 8px 2px;
+  border-bottom: 1px solid var(--w-hairline);
+}
+.wq__input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 12px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--w-hairline);
+  background: var(--ds-cell-hover);
+  color: var(--ds-text);
+  outline: none;
+  margin-bottom: 6px;
+}
+.wq__input::placeholder {
+  color: var(--ds-muted);
+}
+.wq__input:focus {
+  border-color: var(--ds-accent);
+}
+.wq__msg {
+  font-size: 11px;
+  color: var(--ds-muted);
+  padding: 0 4px 6px;
+}
+.wq__msg--err {
+  color: var(--ds-danger, #e5484d);
+}
+.wq__found {
+  padding: 0 2px 6px;
+}
+.wq__list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+.wq__list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--w-now);
+}
+.wq__list li.is-bad {
+  background: transparent;
+  border: 1px solid var(--ds-danger, #e5484d);
+}
+.wq__when {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.wq__label {
+  font-weight: 600;
+  min-width: 0;
+}
+.wq__err {
+  width: 100%;
+  font-size: 11px;
+  color: var(--ds-danger, #e5484d);
+}
+.wq__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wq__engine {
+  flex: 1;
+  font-size: 10px;
+  color: var(--ds-muted);
+}
+.wq__btn {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--w-hairline);
+  background: transparent;
+  color: var(--ds-text);
+  cursor: pointer;
+}
+.wq__btn:hover {
+  background: var(--ds-cell-hover);
+}
+.wq__btn--primary {
+  border-color: transparent;
+  background: var(--ds-accent);
+  color: var(--ds-accent-ink);
+}
+.wq__btn--primary:hover {
+  background: var(--ds-accent);
+  filter: brightness(1.08);
+}
+.wq__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.wq__btn:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 1px;
+}
+.widget__saved {
+  margin: 6px 8px 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ds-accent);
+}

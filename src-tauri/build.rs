@@ -49,7 +49,9 @@ fn main() {
             "show_main_window",
             "startup_status",
             "toggle_widget_window",
+            "widget_commit",
             "widget_get_prefs",
+            "widget_parse",
             "widget_set_mode",
         ]),
     ))

@@ -6,8 +6,9 @@ import { listen } from "@tauri-apps/api/event";
 import * as api from "./lib/api";
 import type { EventDto } from "./types";
 import { shownColor } from "./lib/palette";
-import { addDays, blockToTime, toISO, WEEKDAY_LABELS, weekdayIndex } from "./lib/time";
+import { addDays, blockToTime, fromISO, toISO, WEEKDAY_LABELS, weekdayIndex } from "./lib/time";
 import { dayItems, minutesText, summaryLine, visibleItems } from "./lib/widget";
+import { WidgetQuickAdd, type QuickAddHandle } from "./WidgetQuickAdd";
 import "./Widget.css";
 
 // 위젯 전용 커맨드는 여기서 직접 부른다(api.ts 의 커맨드는 메인 창 권한으로 검사된다).
@@ -92,6 +93,10 @@ export function Widget() {
   const [pinned, setPinned] = useState(false);
   const [compact, setCompact] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<QuickAddHandle>(null);
+  // 간단 모드에서는 입력칸을 숨긴다. 단축키로 부르면 잠깐 펼친다.
+  const [adding, setAdding] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const day = useMemo(() => addDays(now, offset), [now, offset]);
   const iso = toISO(day);
@@ -178,6 +183,36 @@ export function Widget() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // 단축키(앱이 보내는 widget-quick-add)로 불리면 빠른 추가 칸에 바로 쓸 수 있게 한다.
+  useEffect(() => {
+    const off = listen("widget-quick-add", () => {
+      setAdding(true);
+      setTimeout(() => addRef.current?.focus(), 0);
+    }).catch(() => () => {});
+    return () => {
+      off.then((f) => f());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!savedMsg) return;
+    const t = setTimeout(() => setSavedMsg(null), 3000);
+    return () => clearTimeout(t);
+  }, [savedMsg]);
+
+  // 저장한 일정이 있는 날로 옮겨 보여 준다.
+  const onSaved = (saved: EventDto[]) => {
+    setAdding(false);
+    const first = [...saved].sort((a, b) =>
+      a.date === b.date ? a.start_block - b.start_block : a.date < b.date ? -1 : 1
+    )[0];
+    if (!first) return;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    setOffset(Math.round((fromISO(first.date).getTime() - today.getTime()) / 86_400_000));
+    setSavedMsg(saved.length > 1 ? `${saved.length}개 저장했습니다` : `‘${first.label}’ 저장했습니다`);
+  };
 
   const dateLabel = `${day.getMonth() + 1}월 ${day.getDate()}일`;
   const rel = offset === -1 ? "어제" : offset === 1 ? "내일" : null;
@@ -268,6 +303,11 @@ export function Widget() {
           </ToolButton>
         </div>
       </header>
+
+      {(!compact || adding) && (
+        <WidgetQuickAdd ref={addRef} onSaved={onSaved} onEscape={() => setAdding(false)} />
+      )}
+      {savedMsg && <div className="widget__saved" role="status">{savedMsg}</div>}
 
       <div className="widget__list">
         {!compact && pastCount > 0 && (

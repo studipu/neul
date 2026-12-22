@@ -417,8 +417,19 @@ pub fn llm_commit(
     state: State<AppState>,
     items: Vec<LlmCommitItem>,
 ) -> Result<Vec<EventDto>, String> {
+    commit_and_notify(app, window, &state, &items, "llm")
+}
+
+/// 확인한 후보를 `source` 로 저장하고, 다른 창·자동 분류·구글 동기화에 알린다.
+pub(crate) fn commit_and_notify(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: &AppState,
+    items: &[LlmCommitItem],
+    source: &str,
+) -> Result<Vec<EventDto>, String> {
     let conn = state.db.lock().map_err(map_err)?;
-    let (ids, new_activities) = commit_llm_items(&conn, &items, today())?;
+    let (ids, new_activities) = commit_items_as(&conn, items, today(), source)?;
     rebuild_stats(&conn, today()).map_err(map_err)?;
     let mut out = Vec::new();
     for id in ids {
@@ -435,10 +446,21 @@ pub fn llm_commit(
 }
 
 /// 반환: (저장한 일정 id들, 이번에 새로 생긴 활동 id들).
+#[cfg(test)]
 pub(crate) fn commit_llm_items(
     conn: &Connection,
     items: &[LlmCommitItem],
     today: NaiveDate,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    commit_items_as(conn, items, today, "llm")
+}
+
+/// 하나라도 틀리거나 겹치면 아무것도 저장하지 않는다.
+pub(crate) fn commit_items_as(
+    conn: &Connection,
+    items: &[LlmCommitItem],
+    today: NaiveDate,
+    source: &str,
 ) -> Result<(Vec<String>, Vec<String>), String> {
     if items.is_empty() {
         return Err("저장할 일정이 없습니다".into());
@@ -479,7 +501,7 @@ pub(crate) fn commit_llm_items(
                 span,
                 label,
                 tags: vec![],
-                source: "llm".into(),
+                source: source.into(),
                 important: false,
             },
         )?;

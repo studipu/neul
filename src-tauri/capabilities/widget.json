@@ -17,6 +17,8 @@
     "allow-widget-get-prefs",
     "allow-widget-set-mode",
     "allow-open-in-main",
+    "allow-widget-parse",
+    "allow-widget-commit",
     "allow-client-log"
   ]
 }
