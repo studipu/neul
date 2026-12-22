@@ -1,4 +1,4 @@
-//! 메뉴 막대 아이콘 옆 글자: 진행 중이면 "이름 ~끝 시각", 곧 시작하면 "시작 시각 이름".
+//! 메뉴 막대 아이콘 옆 글자: 진행 중이면 "**이름** 15:30까지", 곧 시작하면 "다음 16:00 이름".
 //!
 //! 글자는 전용 스레드 하나가 바꾼다. 일정을 바꾼 커맨드는 신호만 보내므로
 //! DB 잠금을 쥔 채 불러도 막히지 않는다. 끄고 켜는 값은 meta 의 `menubar_title`.
@@ -16,8 +16,9 @@ pub const TRAY_ID: &str = "main";
 const KEY: &str = "menubar_title";
 /// 다음 일정은 이만큼 앞에서부터 보인다(분).
 const SOON_MINUTES: i64 = 30;
-/// 이름은 이 글자 수까지만. 메뉴 막대가 좁으면 맥이 아이콘째 가려 버린다.
-const MAX_CHARS: usize = 10;
+/// 이름의 최대 폭(한글 한 글자 = 2, 영문·숫자·빈칸 = 1). 메뉴 막대가 좁으면
+/// 맥이 아이콘째 가려 버리므로 짧게 둔다.
+const MAX_WIDTH: usize = 16;
 
 struct Entry {
     start: i64,
@@ -28,15 +29,28 @@ struct Entry {
 #[derive(Debug, Default, Clone, PartialEq)]
 struct Shown {
     title: String,
+    /// `title` 앞쪽에서 굵게 쓸 길이(UTF-16). 지금 일정의 이름만 굵게 한다.
+    bold: usize,
     /// 마우스를 올리면 보이는 줄이지 않은 내용
     tooltip: String,
 }
 
+fn char_width(c: char) -> usize {
+    if c.is_ascii() || c == '…' { 1 } else { 2 }
+}
+
 fn shorten(label: &str) -> String {
-    if label.chars().count() <= MAX_CHARS {
+    if label.chars().map(char_width).sum::<usize>() <= MAX_WIDTH {
         return label.to_string();
     }
-    let head: String = label.chars().take(MAX_CHARS - 1).collect();
+    let mut used = 1; // …
+    let head: String = label
+        .chars()
+        .take_while(|c| {
+            used += char_width(*c);
+            used <= MAX_WIDTH
+        })
+        .collect();
     format!("{}…", head.trim_end())
 }
 
@@ -55,7 +69,8 @@ fn pick(entries: &[Entry], now_min: i64) -> Option<Shown> {
         let (from, to) = (clock(e.start), clock(e.start + e.span));
         let short = shorten(&label);
         Shown {
-            title: if now { format!("{short} ~{to}") } else { format!("{from} {short}") },
+            title: if now { format!("{short} {to}까지") } else { format!("다음 {from} {short}") },
+            bold: if now { short.encode_utf16().count() } else { 0 },
             tooltip: format!("{label} {from}–{to}"),
         }
     };
@@ -101,6 +116,44 @@ fn current(app: &tauri::AppHandle) -> Result<Option<Shown>, String> {
     Ok(pick(&list, (now.hour() * 60 + now.minute()) as i64))
 }
 
+/// 이름은 굵게, 숫자는 폭이 같게 그린다(시각이 바뀌어도 옆 아이콘이 흔들리지 않게).
+#[cfg(target_os = "macos")]
+fn draw(tray: &tauri::tray::TrayIcon, s: &Shown) {
+    use objc2::{runtime::AnyObject, AnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSFont, NSFontAttributeName, NSFontWeightRegular, NSFontWeightSemibold};
+    use objc2_foundation::{NSMutableAttributedString, NSRange, NSString};
+
+    // 앞의 좁은 빈칸은 아이콘과 이름 사이를 띄운다.
+    let (title, bold) = match s.title.as_str() {
+        "" => (String::new(), 0),
+        t => (format!("\u{2009}{t}"), s.bold + 1),
+    };
+    let _ = tray.with_inner_tray_icon(move |t| {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(button) = t.ns_status_item().and_then(|i| i.button(mtm)) else { return };
+        let text = NSMutableAttributedString::initWithString(
+            NSMutableAttributedString::alloc(),
+            &NSString::from_str(&title),
+        );
+        let all = NSRange::new(0, text.length());
+        unsafe {
+            let size = NSFont::menuBarFontOfSize(0.0).pointSize();
+            let font = |w| NSFont::monospacedDigitSystemFontOfSize_weight(size, w);
+            let set = |name, value: &AnyObject, range| text.addAttribute_value_range(name, value, range);
+            set(NSFontAttributeName, &font(NSFontWeightRegular), all);
+            set(NSFontAttributeName, &font(NSFontWeightSemibold), NSRange::new(0, bold));
+            // 색은 정하지 않는다. 그래야 맥이 옆 아이콘과 같이 밝기를 맞춘다
+            // (어두운 배경, 쓰지 않는 쪽 모니터).
+        }
+        button.setAttributedTitle(&text);
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn draw(tray: &tauri::tray::TrayIcon, s: &Shown) {
+    let _ = tray.set_title(Some(&s.title));
+}
+
 struct Notifier(Mutex<Sender<()>>);
 
 /// 일정이나 설정이 바뀌었으니 글자를 다시 정하라고 알린다.
@@ -127,7 +180,8 @@ pub fn start(app: &tauri::AppHandle) {
                         // DB 잠금을 놓은 뒤에 부른다(메인 스레드가 끝낼 때까지 기다리는 호출).
                         if let Some(tray) = app.tray_by_id(TRAY_ID) {
                             let tip = if next.tooltip.is_empty() { "늘" } else { &next.tooltip };
-                            let _ = tray.set_title(Some(&next.title));
+                            draw(&tray, &next);
+                            // 누르는 영역도 이때 새 폭에 맞춰지므로 글자 다음에 부른다.
                             let _ = tray.set_tooltip(Some(tip));
                         }
                         last = next;
@@ -176,10 +230,10 @@ mod tests {
     fn shows_current_until_its_end_then_the_next_when_close() {
         let day = [e(14 * 60, 90, "보고서 초안"), e(16 * 60, 60, "팀 회의")];
         assert_eq!(title(&day, 13 * 60 + 29), None);
-        assert_eq!(title(&day, 13 * 60 + 30).unwrap(), "14:00 보고서 초안");
-        assert_eq!(title(&day, 14 * 60).unwrap(), "보고서 초안 ~15:30");
-        assert_eq!(title(&day, 15 * 60 + 29).unwrap(), "보고서 초안 ~15:30");
-        assert_eq!(title(&day, 15 * 60 + 30).unwrap(), "16:00 팀 회의");
+        assert_eq!(title(&day, 13 * 60 + 30).unwrap(), "다음 14:00 보고서 초안");
+        assert_eq!(title(&day, 14 * 60).unwrap(), "보고서 초안 15:30까지");
+        assert_eq!(title(&day, 15 * 60 + 29).unwrap(), "보고서 초안 15:30까지");
+        assert_eq!(title(&day, 15 * 60 + 30).unwrap(), "다음 16:00 팀 회의");
         assert_eq!(title(&day, 17 * 60), None);
         assert_eq!(title(&[], 0), None);
     }
@@ -187,16 +241,19 @@ mod tests {
     #[test]
     fn current_wins_over_a_close_next_one() {
         let day = [e(9 * 60, 60, "운동"), e(10 * 60, 60, "회의")];
-        assert_eq!(title(&day, 9 * 60 + 55).unwrap(), "운동 ~10:00");
-        assert_eq!(title(&day, 10 * 60).unwrap(), "회의 ~11:00");
+        assert_eq!(title(&day, 9 * 60 + 55).unwrap(), "운동 10:00까지");
+        assert_eq!(title(&day, 10 * 60).unwrap(), "회의 11:00까지");
     }
 
     #[test]
     fn long_or_multiline_names_fit_and_midnight_reads_as_zero() {
         let s = pick(&[e(23 * 60, 60, "분기 보고서\n초안 다시 쓰기")], 23 * 60).unwrap();
-        assert_eq!(s.title, "분기 보고서 초안… ~00:00");
+        assert_eq!(s.title, "분기 보고서 초… 00:00까지");
+        assert_eq!(s.bold, "분기 보고서 초…".chars().count());
         assert_eq!(s.tooltip, "분기 보고서 초안 다시 쓰기 23:00–00:00");
-        assert_eq!(shorten("가나다라마바사아자차"), "가나다라마바사아자차");
+        assert_eq!(shorten("분기 보고서 초안"), "분기 보고서 초안");
+        assert_eq!(shorten("Weekly product sync"), "Weekly product…");
+        assert_eq!(shorten("가나다라마바사아"), "가나다라마바사아");
     }
 
     #[test]

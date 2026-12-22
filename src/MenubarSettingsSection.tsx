@@ -40,8 +40,13 @@ export function MenubarSettingsSection() {
         메뉴 막대에 일정 표시
       </label>
       <p className="llm-help">
-        진행 중인 일정은 끝나는 시각과 함께, 다음 일정은 시작 30분 전부터 보입니다. 화면을 공유할 때
-        일정 이름을 숨기려면 끄세요.
+        지금 일정은 “팀 회의 17:00까지”처럼, 다음 일정은 시작 30분 전부터 “다음 16:00 팀 회의”처럼
+        보입니다.
+      </p>
+      <p className="llm-help">화면을 공유하기 전에 끄면 일정 이름이 보이지 않습니다.</p>
+      <p className="llm-help">
+        맥북 화면에서 안 보이면 노치에 가려진 것입니다. 외장 모니터의 메뉴 막대에서 ⌘를 누른 채 늘
+        아이콘을 오른쪽으로 끌어 옮기거나, 안 쓰는 아이콘을 줄여 보세요.
       </p>
       {err && <div className="llm-msg llm-msg--err">{err}</div>}
     </section>
