@@ -1558,7 +1558,7 @@ export default function App() {
               style={{ display: "block", borderRadius: 6 }}
             />
           }
-          title="늘"
+          title={navigator.language.toLowerCase().split("-")[0] === "ko" ? "늘" : "Neul"}
         />
         <WeekNav
           label={
