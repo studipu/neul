@@ -1,19 +1,60 @@
+/* 추천이 떠 있는 동안에는 이 틀이 곧 선택 표시다(선택 테두리는 그리지 않는다). */
 .ds-ghost {
   position: absolute;
-  left: 3px;
-  right: 3px;
+  left: 2px;
+  right: 2px;
   border-radius: var(--ds-radius);
-  border: 1px dashed var(--ds-ghost);
+  border: 1.5px dashed var(--ds-accent);
   /* opaque base so grid lines and the now line do not cross the label */
-  background: linear-gradient(var(--ds-accent-faint), var(--ds-accent-faint)) var(--ds-bg);
-  padding: 0 6px 2px; /* 5분 한 칸에서도 선택 테두리에 글자가 가리지 않게 */
+  background: linear-gradient(var(--ds-accent-soft), var(--ds-accent-soft)) var(--ds-bg);
+  color: var(--ds-text);
+  padding: 2px 6px 3px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   pointer-events: none;
-  z-index: 3;
+  z-index: 4;
 }
+.ds-ghost__label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: var(--ds-event-vert, center);
+  text-align: var(--ds-event-text-align, center);
+  font-size: var(--ds-font-xs);
+  font-weight: 600;
+  line-height: 14px;
+  overflow: hidden;
+  word-break: keep-all;
+}
+.ds-ghost__meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.ds-ghost .ds-kbd {
+  margin: 0;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 13px;
+  border-bottom-width: 1px;
+}
+.ds-ghost__dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.ds-ghost__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ds-line-strong);
+}
+.ds-ghost__dot--on {
+  background: var(--ds-accent);
+}
+/* 한 줄뿐이면 이름과 키를 나란히 */
 .ds-ghost--low {
   flex-direction: row;
   align-items: center;
@@ -21,30 +62,12 @@
   padding-block: 0;
 }
 .ds-ghost--low .ds-ghost__label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
+  display: block;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ds-ghost__label {
-  font-size: var(--ds-font-xs);
-  color: var(--ds-ghost);
-  line-height: 14px;
-}
-.ds-ghost__meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11px;
-  line-height: 14px;
-  color: var(--ds-ghost);
-}
-.ds-ghost__dots .ds-ghost__dot {
-  font-size: 7px;
-  color: var(--ds-line-strong);
-  margin-left: 2px;
-}
-.ds-ghost__dots .ds-ghost__dot--on {
-  color: var(--ds-accent);
+.ds-ghost--low .ds-kbd {
+  line-height: 11px;
+  border-width: 0;
 }

@@ -71,7 +71,7 @@ export function GcalSettingsSection() {
       <p className="llm-help">
         늘의 일정을 구글 계정의 <b>"늘"</b> 캘린더로 보내 휴대폰에서도 볼 수 있게 합니다(한 방향,
         구글에서 고친 내용은 가져오지 않음). 켜면 <b>일정 제목과 시각이 구글로 전송</b>됩니다. 늘이
-        만든 캘린더만 다루고 다른 캘린더는 읽지 않습니다. 설정 방법: <code>docs/구글-캘린더-연동.md</code>
+        만든 캘린더만 다루고 다른 캘린더는 읽지 않습니다. 설정 방법은 GitHub 저장소의 <code>docs/구글-캘린더-연동.md</code>에 있습니다.
       </p>
 
       <div className="settings-row">

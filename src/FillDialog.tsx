@@ -256,7 +256,16 @@ export function FillDialog({ weekStart, days, selectedCol, events, onClose, onAp
         </div>
 
         {items === null && !err && <p className="fill-muted">불러오는 중…</p>}
-        {items && items.length === 0 && <p className="fill-muted">{emptyText}</p>}
+        {items && items.length === 0 && (
+          <>
+            <p className="fill-muted">{emptyText}</p>
+            {origin === "pattern" && (
+              <button className="nl-btn" onClick={() => pickOrigin("lastWeek")}>
+                전주 일정으로 채우기
+              </button>
+            )}
+          </>
+        )}
 
         {items && items.length > 0 && (
           <div className="fill-list">
@@ -315,9 +324,11 @@ export function FillDialog({ weekStart, days, selectedCol, events, onClose, onAp
           <span className="nl-hint">
             {chosen.length > 0 && `Enter 채우기 · 채운 뒤 ${combo(MOD, "Z")} 한 번으로 취소`}
           </span>
-          <button className="nl-btn nl-btn--primary" onClick={apply} disabled={busy || chosen.length === 0}>
-            {busy ? "채우는 중…" : `${chosen.length}개 채우기`}
-          </button>
+          {open.length > 0 && (
+            <button className="nl-btn nl-btn--primary" onClick={apply} disabled={busy || chosen.length === 0}>
+              {busy ? "채우는 중…" : `${chosen.length}개 채우기`}
+            </button>
+          )}
         </div>
       </div>
     </div>

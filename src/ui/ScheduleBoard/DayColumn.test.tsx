@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
-import { DayColumn } from "./DayColumn";
+import { DayColumn, type DayColumnProps } from "./DayColumn";
 import type { CellOccupant, ScheduleEntry } from "./types";
 import { rowStarts } from "../../lib/grid";
 
-function setup(unit: number, rowHeight: number, events: ScheduleEntry[]) {
+function setup(
+  unit: number,
+  rowHeight: number,
+  events: ScheduleEntry[],
+  extra: Partial<DayColumnProps> = {}
+) {
   const occ = new Map<number, CellOccupant>();
   for (const e of events)
     for (let k = 0; k < e.span; k++) occ.set(e.start_block + k, { event: e, isStart: k === 0 });
@@ -26,6 +31,7 @@ function setup(unit: number, rowHeight: number, events: ScheduleEntry[]) {
       onOpen={noop}
       onEventContext={noop}
       editing={null}
+      {...extra}
     />
   );
 }
@@ -60,5 +66,32 @@ describe("DayColumn 줄 단위", () => {
     expect(el.style.top).toBe(`${27 * 12}px`);
     expect(el.style.height).toBe("72px");
     expect(container.querySelectorAll(".ds-bg-cell").length).toBe(198);
+  });
+});
+
+describe("DayColumn 선택과 추천", () => {
+  const time = (c: HTMLElement) => c.querySelector(".ds-selection__time")?.textContent;
+
+  it("빈 칸 여러 개를 고르면 시간과 길이를 적는다", () => {
+    const { container } = setup(3, 18, [], { selRange: { start: 156, end: 167 } });
+    expect(time(container)).toBe("13:00–14:00 · 1시간");
+  });
+
+  it("한 칸이거나 일정이 끼어 있으면 적지 않는다", () => {
+    const one = setup(3, 18, [], { selRange: { start: 156, end: 158 } });
+    expect(time(one.container)).toBeUndefined();
+    cleanup();
+    const busy = setup(3, 18, [ev("a", 160, 2)], { selRange: { start: 156, end: 167 } });
+    expect(time(busy.container)).toBeUndefined();
+  });
+
+  it("추천이 뜨면 선택 테두리 대신 추천 틀만 보인다", () => {
+    const { container } = setup(3, 18, [], {
+      selRange: { start: 156, end: 158 },
+      ghost: { col: 0, block: 156, label: "점심", span: 12, candCount: 2, candIdx: 0 },
+    });
+    expect(container.querySelector(".ds-selection")).toBeNull();
+    expect(container.querySelector(".ds-ghost")?.textContent).toBe("점심Tab");
+    expect(container.querySelectorAll(".ds-ghost__dot")).toHaveLength(2);
   });
 });

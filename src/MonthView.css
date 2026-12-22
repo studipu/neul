@@ -130,3 +130,10 @@
   color: var(--ds-muted);
   padding-left: 8px;
 }
+
+/* 좁은 칸에서는 시각보다 이름이 먼저다(시각은 올리면 보인다) */
+@media (max-width: 900px) {
+  .month__time {
+    display: none;
+  }
+}

@@ -423,6 +423,14 @@ export default function App() {
 
   // LLM 카테고리 자동 지정(뒤에서 끝남) → 보드 색을 다시 불러오고 잠깐 알린다.
   const [autoCat, setAutoCat] = useState<Categorized | null>(null);
+  // 방금 한 일을 되돌릴 수 있다는 안내. 다른 것을 바꾸면(pushUndo) 사라지므로
+  // 단추가 되돌리는 것은 언제나 안내에 적힌 그 일이다.
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
   useEffect(() => {
     let alive = true;
     let un: (() => void) | undefined;
@@ -544,7 +552,6 @@ export default function App() {
           block: current.start_block ?? selRow,
           label: current.label,
           span: current.span,
-          confidence: current.confidence,
           candCount: candidates.length,
           candIdx,
         }
@@ -600,6 +607,7 @@ export default function App() {
   const pushUndo = useCallback(() => {
     setUndoStack((s) => [...s.slice(-49), snapRef.current]);
     setRedoStack([]);
+    setNotice(null);
   }, []);
 
   // DB를 스냅샷 상태에 맞춘다. delete_event가 소프트 삭제라 같은 id로 다시
@@ -634,6 +642,7 @@ export default function App() {
       const snap = from[from.length - 1];
       if (!snap) return;
       undoBusyRef.current = true;
+      setNotice(null);
       try {
         const viewing = snapRef.current.week;
         // 반대편 스택에 쌓을 값은 "보고 있는 주"가 아니라 "스냅샷이 속한 주"의
@@ -696,6 +705,13 @@ export default function App() {
   // 있었다면 그 줄 기준으로 움직인다.
   const moveSel = (dCol: number, dRow: number) => {
     setAnchor(null); // 일반 이동은 다중 선택 해제
+    // 월요일의 왼쪽은 지난주 일요일, 일요일의 오른쪽은 다음 주 월요일.
+    const col = selected.col + dCol;
+    if (col < 0 || col > 6) {
+      setWeekStart((w) => addDays(w, dCol * 7));
+      setSelected((s) => ({ ...s, col: col < 0 ? 6 : 0 }));
+      return;
+    }
     setSelected((s) => ({
       col: Math.min(6, Math.max(0, s.col + dCol)),
       block: dRow ? snapRow(snapRow(s.block) + dRow * u) : s.block,
@@ -847,15 +863,16 @@ export default function App() {
 
   // 선택 범위에 걸친 일정을 모두 지운다(엑셀에서 범위를 잡고 Delete 하는 것과 동일).
   const deleteRange = async (col: number, start: number, end: number) => {
-    const ids = new Set<string>();
+    const gone = new Map<string, string>();
     for (let b = start; b <= end; b++) {
       const o = cellAt(col, b);
-      if (o) ids.add(o.event.id);
+      if (o) gone.set(o.event.id, o.event.label);
     }
-    if (!ids.size) return;
+    if (!gone.size) return;
     pushUndo();
-    for (const id of ids) await api.deleteEvent(id);
+    for (const id of gone.keys()) await api.deleteEvent(id);
     await reload();
+    setNotice(gone.size === 1 ? `‘${[...gone.values()][0]}’ 삭제됨` : `일정 ${gone.size}개 삭제됨`);
     focusBoard();
   };
 
@@ -882,6 +899,7 @@ export default function App() {
     } finally {
       await reload();
     }
+    setNotice(`일정 ${done}개 채움`);
     focusBoard();
   };
 
@@ -1299,6 +1317,12 @@ export default function App() {
         pasteHere();
         return;
       }
+      if (k === "ArrowLeft" || k === "ArrowRight") {
+        e.preventDefault();
+        setAnchor(null);
+        setWeekStart((w) => addDays(w, k === "ArrowLeft" ? -7 : 7));
+        return;
+      }
       if (k === "Enter") {
         e.preventDefault();
         openNote(selected.col);
@@ -1434,6 +1458,7 @@ export default function App() {
     await api.deleteEvent(menu.event.id);
     setMenu(null);
     await reload();
+    setNotice(`‘${menu.event.label}’ 삭제됨`);
     focusBoard();
   };
 
@@ -1509,6 +1534,12 @@ export default function App() {
     days[0].getMonth() === days[6].getMonth()
       ? `${fmtMD(days[0])} – ${days[6].getDate()}일`
       : `${fmtMD(days[0])} – ${fmtMD(days[6])}`;
+
+  // 지금 보고 있는 기간의 합계 — "이번"은 오늘이 든 주·달에만 쓴다.
+  const legendCap =
+    view === "month"
+      ? inMonth(todayISO, month) ? "이번 달" : "이 달"
+      : todayCol >= 0 ? "이번 주" : "이 주";
 
   const columns: ColumnHead[] = days.map((d, col) => ({
     label: WEEKDAY_LABELS[col],
@@ -1674,10 +1705,10 @@ export default function App() {
             className="tip"
             data-tip="문장으로 일정 추가 (AI)"
             onClick={() => setNlOpen(true)}
-            aria-label="자연어로 일정 추가"
+            aria-label="문장으로 일정 추가"
           >
             <span className="btn-icon-text">
-              <ChatSparkIcon /> 자연어
+              <ChatSparkIcon /> 문장으로 적기
             </span>
           </Button>
 
@@ -1767,7 +1798,7 @@ export default function App() {
       <HelpBar>
         {legend.length > 0 && (
           <div className="cat-legend" aria-label="카테고리별 시간">
-            <span className="cat-legend__cap">{view === "month" ? "이번 달" : "이번 주"}</span>
+            <span className="cat-legend__cap">{legendCap}</span>
             {legend.map((c) => (
               <span key={c.id} className="cat-legend__item">
                 <span className="cat-legend__sw" style={{ background: shownColor(c.color) }} />
@@ -1812,14 +1843,22 @@ export default function App() {
         />
       )}
 
-      {autoCat && (
-        <div className="auto-cat" role="status">
-          <span>
-            ‘{autoCat.label}’ → <b>{autoCat.category_name}</b> (자동 분류)
-          </span>
-          <button onClick={undoAutoCat}>되돌리기</button>
-        </div>
-      )}
+      <div className="toasts" role="status">
+        {autoCat && (
+          <div className="toast">
+            <span>
+              ‘{autoCat.label}’ → <b>{autoCat.category_name}</b> (자동 분류)
+            </span>
+            <button onClick={undoAutoCat}>되돌리기</button>
+          </div>
+        )}
+        {notice && (
+          <div className="toast">
+            <span>{notice}</span>
+            <button onClick={() => stepHistory("undo")}>되돌리기</button>
+          </div>
+        )}
+      </div>
 
       {settingsTab && (
         <Settings

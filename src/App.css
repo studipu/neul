@@ -211,13 +211,19 @@
   padding: 4px 12px;
 }
 
-/* LLM 카테고리 자동 지정 알림 */
-.auto-cat {
+/* 잠깐 뜨는 안내(삭제·채우기 되돌리기, 카테고리 자동 지정) */
+.toasts {
   position: fixed;
   left: 50%;
   bottom: 56px;
   transform: translateX(-50%);
   z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.toast {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -229,7 +235,7 @@
   border-radius: var(--ds-radius);
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
 }
-.auto-cat button {
+.toast button {
   font: inherit;
   font-size: var(--ds-font-xs);
   padding: 4px 10px;
@@ -238,4 +244,15 @@
   background: var(--ds-panel-2);
   color: var(--ds-text);
   cursor: pointer;
+}
+
+/* 한 줄에 다 안 들어가는 창: 둘째 줄은 보기 설정이 왼쪽, 일정 넣기가 오른쪽 */
+@media (max-width: 1080px) {
+  .actions {
+    flex: 1 0 100%;
+  }
+  .topbar__divider {
+    margin-left: auto;
+    background: none;
+  }
 }

@@ -43,7 +43,6 @@ export interface GhostState {
   block: number;
   label: string;
   span: number;
-  confidence: number;
   candCount: number;
   candIdx: number;
 }

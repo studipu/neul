@@ -128,8 +128,8 @@
 /* 지금 시각 — 선은 일정 아래로 지나가고(제목을 긋지 않게), 점만 위에 뜬다 */
 .ds-now {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 2px; /* 일정과 같은 너비 — 블록 옆 틈으로 삐져나오지 않게 */
+  right: 2px;
   height: 2px;
   margin-top: -1px;
   background: var(--ds-now);
@@ -144,7 +144,7 @@
   border-radius: 50%;
   background: var(--ds-now);
   box-shadow: 0 0 0 2px var(--ds-bg);
-  z-index: 3;
+  z-index: 5; /* 선택 테두리에 반쯤 가리지 않게 */
   pointer-events: none;
 }
 
@@ -185,6 +185,20 @@
 /* 강조색과 같은 색 일정 위에서도 테두리가 보이도록 안쪽을 바탕색으로 띄운다 */
 .ds-selection--on-event {
   box-shadow: 0 0 0 2px var(--ds-accent-soft), inset 0 0 0 2px var(--ds-bg);
+}
+
+.ds-selection__time {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-accent);
 }
 
 /* inline editor — one persistent input, see CellInput */
@@ -285,6 +299,12 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.ds-drop__time {
+  margin-left: 6px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── 복사/잘라내기 마퀴(엑셀의 점선 테두리) ────────────────── */

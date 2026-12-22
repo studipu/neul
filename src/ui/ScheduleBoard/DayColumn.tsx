@@ -68,6 +68,15 @@ function fmtMinutes(mins: number): string {
   return h ? `${h}시간` : `${m}분`;
 }
 
+/** block -> "HH:MM–HH:MM" for a run of blocks. */
+function fmtRange(start: number, span: number, blockMinutes: number): string {
+  const at = (b: number) => {
+    const t = b * blockMinutes;
+    return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+  };
+  return `${at(start)}–${at(start + span)}`;
+}
+
 /** A single weekday column inside `ScheduleBoard`: background grid cells,
    confirmed `EventBlock`s, an optional `GhostSuggestion`, and the selection
    ring. */
@@ -108,6 +117,11 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
     (selected.col === col
       ? { start: selected.block, end: selected.block }
       : undefined);
+
+  // 빈 칸 여러 개를 고르면 몇 시부터 몇 시인지 그 자리에 적는다.
+  let emptyRange = !!range && range.end - range.start + 1 > unit;
+  for (let b = range?.start ?? 0; emptyRange && b <= range!.end; b++)
+    if (cellAt(col, b)) emptyRange = false;
 
   const height = visibleBlocks.length * rowHeight;
   const top = (block: number) => ((block - rangeStart) / unit) * rowHeight;
@@ -161,7 +175,7 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           color={shownColor(ev.color)}
           important={ev.important}
           style={{ top: top(ev.start_block), height: len(ev.span) }}
-          title={`${ev.label} · ${fmtMinutes(ev.span * blockMinutes)} (끌어서 이동, Ctrl+끌기로 복사, 위·아래 가장자리를 끌어 길이 조절)`}
+          title={`${ev.label} · ${fmtRange(ev.start_block, ev.span, blockMinutes)} · ${fmtMinutes(ev.span * blockMinutes)} (끌어서 이동, Ctrl+끌기로 복사, 위·아래 가장자리를 끌어 길이 조절)`}
           onMouseDown={(e) => {
             e.preventDefault();
             onSelect(ev.start_block);
@@ -217,7 +231,6 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
       {ghost && (
         <GhostSuggestion
           label={ghost.label}
-          confidence={ghost.confidence}
           candCount={ghost.candCount}
           candIdx={ghost.candIdx}
           style={{
@@ -250,12 +263,15 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
           <span className="ds-drop__label">
             {dragPreview.copy ? "+ " : ""}
             {dragPreview.label}
+            <span className="ds-drop__time">
+              {fmtRange(dragPreview.block, dragPreview.span, blockMinutes)}
+            </span>
           </span>
         </div>
       )}
 
       {/* selection ring (single cell or multi-block range) */}
-      {range && !editing && (
+      {range && !editing && !ghost && (
         <div
           className={
             "ds-selection" +
@@ -265,7 +281,15 @@ export function DayColumn<E extends ScheduleEntry = ScheduleEntry>(
             top: top(range.start),
             height: len(range.end - range.start + 1),
           }}
-        />
+        >
+          {emptyRange && (
+            <span className="ds-selection__time">
+              {fmtRange(range.start, range.end - range.start + 1, blockMinutes)}
+              {" · "}
+              {fmtMinutes((range.end - range.start + 1) * blockMinutes)}
+            </span>
+          )}
+        </div>
       )}
     </div>
   );

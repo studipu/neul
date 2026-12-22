@@ -245,7 +245,7 @@ export function NlInput({ draft, onDraft, onClose, onBeforeSave, onSaved }: NlIn
         className="settings-panel nl-panel"
         role="dialog"
         aria-modal="true"
-        aria-label="자연어로 일정 추가"
+        aria-label="문장으로 일정 추가"
         tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
@@ -257,7 +257,7 @@ export function NlInput({ draft, onDraft, onClose, onBeforeSave, onSaved }: NlIn
         }}
       >
         <div className="settings-head">
-          <h2>자연어로 일정 추가</h2>
+          <h2>문장으로 일정 추가</h2>
           <button className="settings-x" onClick={onClose} aria-label="닫기">
             ✕
           </button>
