@@ -1,4 +1,5 @@
-//! 메뉴 막대 아이콘 옆 글자: 진행 중이면 "**이름** 15:30까지", 곧 시작하면 "다음 16:00 이름".
+//! 메뉴 막대 아이콘 옆 글자: 진행 중이면 "**이름** 15:30까지", 아니면 다음 일정을 "다음 16:00 이름",
+//! 오늘 남은 일정이 없으면 내일 첫 일정을 "내일 09:00 이름"으로 보인다.
 //! 진행 중에는 글자 아래 선 위의 점이 시작에서 끝으로 1분마다 옮겨 간다.
 //!
 //! 글자는 전용 스레드 하나가 바꾼다. 일정을 바꾼 커맨드는 신호만 보내므로
@@ -15,13 +16,12 @@ use tauri::{Manager, State};
 
 pub const TRAY_ID: &str = "main";
 const KEY: &str = "menubar_title";
-/// 다음 일정은 이만큼 앞에서부터 보인다(분).
-const SOON_MINUTES: i64 = 30;
 /// 이름의 최대 폭(한글 한 글자 = 2, 영문·숫자·빈칸 = 1). 메뉴 막대가 좁으면
 /// 맥이 아이콘째 가려 버리므로 짧게 둔다.
 const MAX_WIDTH: usize = 16;
 
 struct Entry {
+    /// 오늘 0시부터 센 블록. 내일 일정은 `BLOCKS_PER_DAY` 이상이다.
     start: i64,
     span: i64,
     label: String,
@@ -79,13 +79,18 @@ fn pick(entries: &[Entry], now_min: i64) -> Option<Shown> {
         let label = e.label.split_whitespace().collect::<Vec<_>>().join(" ");
         let (from, to) = (clock(e.start), clock(e.start + e.span));
         let short = shorten(&label);
+        let tomorrow = e.start >= BLOCKS_PER_DAY;
+        let day = if tomorrow { "내일" } else { "다음" };
         Shown {
-            title: if now { format!("{short} {to}까지") } else { format!("다음 {from} {short}") },
+            title: if now { format!("{short} {to}까지") } else { format!("{day} {from} {short}") },
             bold: if now { short.encode_utf16().count() } else { 0 },
             progress: now.then(|| (now_min - start(e), e.span * BLOCK_MINUTES)),
             tooltip: match now {
                 true => format!("{label} {from}–{to}, {} 남음", minutes(end(e) - now_min)),
-                false => format!("{label} {from}–{to}"),
+                false => {
+                    let day = if tomorrow { "내일 " } else { "" };
+                    format!("{label} {day}{from}–{to}, {} 뒤 시작", minutes(start(e) - now_min))
+                }
             },
         }
     };
@@ -94,7 +99,7 @@ fn pick(entries: &[Entry], now_min: i64) -> Option<Shown> {
     }
     entries
         .iter()
-        .filter(|e| start(e) > now_min && start(e) - now_min <= SOON_MINUTES)
+        .filter(|e| start(e) > now_min)
         .min_by_key(|e| e.start)
         .map(|e| shown(e, false))
 }
@@ -120,6 +125,16 @@ fn entries(conn: &Connection, date: &str) -> rusqlite::Result<Vec<Entry>> {
         .collect()
 }
 
+/// 오늘과 내일의 일정. 내일 것은 하루만큼 뒤로 민다.
+fn two_days(conn: &Connection, today: chrono::NaiveDate) -> rusqlite::Result<Vec<Entry>> {
+    let on = |d: chrono::NaiveDate| entries(conn, &d.format("%Y-%m-%d").to_string());
+    let mut list = on(today)?;
+    if let Some(tomorrow) = today.succ_opt() {
+        list.extend(on(tomorrow)?.into_iter().map(|e| Entry { start: e.start + BLOCKS_PER_DAY, ..e }));
+    }
+    Ok(list)
+}
+
 fn current(app: &tauri::AppHandle) -> Result<Option<Shown>, String> {
     let state = app.try_state::<AppState>().ok_or("DB 없음")?;
     let conn = state.db.lock().map_err(|e| e.to_string())?;
@@ -127,7 +142,7 @@ fn current(app: &tauri::AppHandle) -> Result<Option<Shown>, String> {
         return Ok(None);
     }
     let now = chrono::Local::now();
-    let list = entries(&conn, &now.format("%Y-%m-%d").to_string()).map_err(|e| e.to_string())?;
+    let list = two_days(&conn, now.date_naive()).map_err(|e| e.to_string())?;
     Ok(pick(&list, (now.hour() * 60 + now.minute()) as i64))
 }
 
@@ -304,15 +319,40 @@ mod tests {
     }
 
     #[test]
-    fn shows_current_until_its_end_then_the_next_when_close() {
+    fn shows_current_until_its_end_then_the_next() {
         let day = [e(14 * 60, 90, "보고서 초안"), e(16 * 60, 60, "팀 회의")];
-        assert_eq!(title(&day, 13 * 60 + 29), None);
-        assert_eq!(title(&day, 13 * 60 + 30).unwrap(), "다음 14:00 보고서 초안");
+        assert_eq!(title(&day, 0).unwrap(), "다음 14:00 보고서 초안");
         assert_eq!(title(&day, 14 * 60).unwrap(), "보고서 초안 15:30까지");
         assert_eq!(title(&day, 15 * 60 + 29).unwrap(), "보고서 초안 15:30까지");
         assert_eq!(title(&day, 15 * 60 + 30).unwrap(), "다음 16:00 팀 회의");
         assert_eq!(title(&day, 17 * 60), None);
         assert_eq!(title(&[], 0), None);
+    }
+
+    #[test]
+    fn shows_tomorrows_first_when_today_is_done() {
+        let day = [e(9 * 60, 60, "운동"), e(33 * 60, 60, "아침 회의"), e(36 * 60, 60, "점심")];
+        assert_eq!(title(&day, 8 * 60).unwrap(), "다음 09:00 운동");
+        let s = pick(&day, 22 * 60 + 30).unwrap();
+        assert_eq!(s.title, "내일 09:00 아침 회의");
+        assert_eq!(s.tooltip, "아침 회의 내일 09:00–10:00, 10시간 30분 뒤 시작");
+        assert_eq!(s.progress, None);
+    }
+
+    #[test]
+    fn reads_today_and_tomorrow_only() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE events(date TEXT, start_block INTEGER, span INTEGER, label TEXT, deleted INTEGER);
+             INSERT INTO events VALUES ('2026-12-31', 108, 12, '운동', 0), ('2027-01-01', 96, 12, '지운 일정', 1),
+               ('2027-01-01', 120, 12, '점심', 0), ('2027-01-02', 0, 12, '모레', 0);",
+        )
+        .unwrap();
+        let list = two_days(&conn, chrono::NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()).unwrap();
+        assert_eq!(title(&list, 8 * 60).unwrap(), "다음 09:00 운동");
+        assert_eq!(title(&list, 9 * 60).unwrap(), "운동 10:00까지");
+        assert_eq!(title(&list, 10 * 60).unwrap(), "내일 10:00 점심");
+        assert_eq!(list.len(), 2);
     }
 
     #[test]
