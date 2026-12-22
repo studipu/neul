@@ -3,6 +3,7 @@ name = "schedule_agent"
 version = "0.1.0"
 description = "로컬 패턴 학습 기반 스케줄 자동완성"
 authors = ["seungu"]
+license = "MIT"
 edition = "2021"
 
 [lib]

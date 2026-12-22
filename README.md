@@ -79,6 +79,10 @@ npm run tauri build -- --bundles app
 
 전체 키는 [조작](#조작-키맵-설계문서-52)에 있습니다.
 
+## 라이선스
+
+[MIT](LICENSE)
+
 ---
 
 # 개발 문서
