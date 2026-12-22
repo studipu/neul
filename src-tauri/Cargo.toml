@@ -36,3 +36,5 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-log = "2"
 # 2.6+ 는 tauri 2.13 을 끌어온다. 프레임워크 업그레이드는 별도로 하기 위해 2.5 에 묶어 둔다.
 tauri-plugin-autostart = "~2.5.1"
+# 위젯 단축키(⌃⌥N). 2.4+ 는 tauri 2.13 을 끌어오므로 2.3 에 묶어 둔다.
+tauri-plugin-global-shortcut = "~2.3.1"

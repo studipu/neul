@@ -95,7 +95,10 @@ export function Widget() {
   const rootRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<QuickAddHandle>(null);
   // 간단 모드에서는 입력칸을 숨긴다. 단축키로 부르면 잠깐 펼친다.
-  const [adding, setAdding] = useState(false);
+  // 단축키로 새로 열렸으면(주소의 add=1) 처음부터 빠른 추가 칸에 쓴다.
+  const [adding, setAdding] = useState(
+    () => new URLSearchParams(window.location.search).get("add") === "1"
+  );
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const day = useMemo(() => addDays(now, offset), [now, offset]);
@@ -185,6 +188,10 @@ export function Widget() {
   }, []);
 
   // 단축키(앱이 보내는 widget-quick-add)로 불리면 빠른 추가 칸에 바로 쓸 수 있게 한다.
+  useEffect(() => {
+    if (adding) setTimeout(() => addRef.current?.focus(), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     const off = listen("widget-quick-add", () => {
       setAdding(true);

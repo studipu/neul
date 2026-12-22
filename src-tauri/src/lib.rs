@@ -280,7 +280,7 @@ pub fn run() {
             // ── 메뉴바(상단바) 트레이 아이콘 ──────────────────────────
             let show_i = MenuItem::with_id(app, "show", "보이기", true, None::<&str>)?;
             let hide_i = MenuItem::with_id(app, "hide", "숨기기", true, None::<&str>)?;
-            let widget_i = MenuItem::with_id(app, "widget", "위젯 보기", true, None::<&str>)?;
+            let widget_i = MenuItem::with_id(app, "widget", "위젯 보기 (⌃⌥N)", true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
             let quit_i = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
             let menu =
@@ -322,6 +322,26 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+
+            // 어디서든 ⌃⌥N 으로 위젯을 열고 빠른 추가 칸에 바로 쓴다.
+            // 다른 앱이 이미 쓰고 있으면 등록에 실패할 뿐 앱은 그대로 돈다.
+            #[cfg(desktop)]
+            {
+                use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+                let sc = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
+                app.handle().plugin(
+                    tauri_plugin_global_shortcut::Builder::new()
+                        .with_handler(move |app, s, e| {
+                            if e.state == ShortcutState::Pressed && s == &sc {
+                                widget::on_shortcut(app);
+                            }
+                        })
+                        .build(),
+                )?;
+                if let Err(e) = app.global_shortcut().register(sc) {
+                    log::warn!("위젯 단축키(⌃⌥N)를 등록하지 못함: {e}");
+                }
+            }
 
             // 지난번에 위젯을 띄워 둔 채 끝냈으면 다시 띄운다(DB 를 연 경우만).
             if app.try_state::<widget::WidgetState>().is_some() {

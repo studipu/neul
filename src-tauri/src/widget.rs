@@ -103,16 +103,26 @@ pub fn clamp_width(w: f64) -> f64 {
 
 /// 위젯을 띄운다. 이미 떠 있으면 앞으로 가져온다. `focus` 면 키보드 포커스도 준다.
 pub fn open(app: &tauri::AppHandle, focus: bool) {
+    open_with(app, focus, false);
+}
+
+/// `quick` 이면 빠른 추가 칸에 바로 쓸 수 있게 연다(단축키).
+fn open_with(app: &tauri::AppHandle, focus: bool, quick: bool) {
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.show();
         if focus {
             let _ = w.set_focus();
         }
+        if quick {
+            let _ = app.emit_to(LABEL, "widget-quick-add", ());
+        }
         return;
     }
+    // 새로 만든 창은 아직 이벤트를 받을 준비가 안 됐으니 주소로 알린다.
+    let url = if quick { "index.html?view=widget&add=1" } else { "index.html?view=widget" };
     let p = prefs(app);
     let width = clamp_width(p.width.unwrap_or(DEFAULT_WIDTH));
-    let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html?view=widget".into()))
+    let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(url.into()))
         .title("오늘 일정")
         .inner_size(width, 300.0)
         .min_inner_size(MIN_WIDTH, 120.0)
@@ -167,6 +177,17 @@ pub fn toggle(app: &tauri::AppHandle) {
         }
         None => open(app, true),
     }
+}
+
+/// 단축키: 위젯이 앞에 있으면 닫고, 아니면 띄워서 빠른 추가 칸에 포커스를 준다.
+pub fn on_shortcut(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window(LABEL) {
+        if w.is_focused().unwrap_or(false) {
+            let _ = w.close();
+            return;
+        }
+    }
+    open_with(app, true, true);
 }
 
 /// 위젯 창 이벤트: 자리·너비를 기억하고, 사용자가 닫으면 다음 실행 때 띄우지 않는다.

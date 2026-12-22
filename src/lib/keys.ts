@@ -6,6 +6,7 @@ const mac = /Mac/i.test(navigator.platform);
 export const MOD = mac ? "⌘" : "Ctrl";
 export const ALT = mac ? "⌥" : "Alt";
 export const SHIFT = mac ? "⇧" : "Shift";
+export const CTRL = mac ? "⌃" : "Ctrl";
 
 /** 조합 키 표기: macOS 는 붙여 쓰고(⌘Z), 그 밖에는 + 로 잇는다(Ctrl+Z). */
 export function combo(...keys: string[]): string {

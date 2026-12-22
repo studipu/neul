@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import "./Settings.css";
 import "./ShortcutsDialog.css";
-import { ALT, combo, MOD, SHIFT } from "./lib/keys";
+import { ALT, combo, CTRL, MOD, SHIFT } from "./lib/keys";
 import { Kbd } from "./ui";
 
 const GROUPS: { title: string; rows: [string[], string][] }[] = [
@@ -54,6 +54,14 @@ const GROUPS: { title: string; rows: [string[], string][] }[] = [
       [[combo(MOD, "Z")], "되돌리기"],
       [[combo(MOD, SHIFT, "Z")], "다시 실행"],
       [[combo(MOD, "/")], "이 목록 열기"],
+    ],
+  },
+  {
+    title: "위젯 (어느 앱에서든)",
+    rows: [
+      [[combo(CTRL, ALT, "N")], "위젯 열고 빠른 추가 (위젯이 앞에 있으면 닫기)"],
+      [["Enter"], "읽은 결과 보기, 한 번 더 누르면 저장"],
+      [["Esc"], "취소"],
     ],
   },
 ];
