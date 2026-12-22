@@ -523,12 +523,16 @@ export default function App() {
       return;
     }
     let alive = true;
-    api.getSuggestion(selected.col, selRow, u).then((res) => {
-      if (!alive) return;
-      setSuggestion(res);
-      setCandIdx(0);
-      setDismissed(false);
-    });
+    setSuggestion(null); // 앞 칸의 추천이 새 칸에 저장되지 않게. 빈 칸에서 null = 불러오는 중
+    api
+      .getSuggestion(selected.col, selRow, u)
+      .catch((): SuggestionResult => ({ candidates: [], show: false }))
+      .then((res) => {
+        if (!alive) return;
+        setSuggestion(res);
+        setCandIdx(0);
+        setDismissed(false);
+      });
     return () => {
       alive = false;
     };
@@ -724,25 +728,37 @@ export default function App() {
     setSelected((s) => ({ ...s, block: snapRow(snapRow(s.block) + dRow * u) }));
   };
 
+  // from 이후 첫 빈 줄(이미 찬 칸은 건너뛴다). 그날 더 없으면 undefined.
+  const nextFreeRow = useCallback(
+    (col: number, from: number) => visibleBlocks.find((b) => b >= from && !ownerAt(col, b)),
+    [visibleBlocks, ownerAt]
+  );
+
+  const acceptBusy = useRef(false);
   const acceptGhost = useCallback(async () => {
-    if (!current) return;
-    const span = Math.max(1, current.span);
-    const start = current.start_block ?? selRow;
-    pushUndo();
-    await api.saveEvent({
-      date: toISO(days[selected.col]),
-      start_block: start,
-      span,
-      label: current.label,
-      source: "autocomplete",
-    });
-    await reload();
-    // 다음 빈 줄로 포커스 이동
-    const next = snapRow(ceilToRow(start + span, rangeStart, u));
-    setAnchor(null); // 마우스로 고른 칸이면 시작점이 남아 있어 범위 선택이 된다
-    setSelected((s) => ({ ...s, block: next }));
-    focusBoard();
-  }, [current, days, selected, selRow, reload, snapRow, rangeStart, u, pushUndo]);
+    if (!current || acceptBusy.current) return;
+    acceptBusy.current = true;
+    try {
+      const span = Math.max(1, current.span);
+      const start = current.start_block ?? selRow;
+      const col = selected.col;
+      pushUndo();
+      await api.saveEvent({
+        date: toISO(days[col]),
+        start_block: start,
+        span,
+        label: current.label,
+        source: "autocomplete",
+      });
+      await reload();
+      const after = ceilToRow(start + span, rangeStart, u);
+      setAnchor(null); // 마우스로 고른 칸이면 시작점이 남아 있어 범위 선택이 된다
+      setSelected({ col, block: nextFreeRow(col, after) ?? snapRow(after) });
+      focusBoard();
+    } finally {
+      acceptBusy.current = false;
+    }
+  }, [current, days, selected, selRow, reload, snapRow, nextFreeRow, rangeStart, u, pushUndo]);
 
   // 범위 내 칸이 모두 비어있나?
   const rangeAllEmpty = (col: number, start: number, end: number) => {
@@ -1364,11 +1380,20 @@ export default function App() {
       } else {
         moveSel(1, 0);
       }
-    } else if (k === "Tab") {
+    } else if (k === "Tab" && !e.shiftKey) {
+      const loading = !suggestion && !ownerAt(selected.col, selected.block);
+      const next = nextFreeRow(selected.col, selEnd + 1);
       if (ghostActive) {
         e.preventDefault();
         acceptGhost();
+      } else if (loading || acceptBusy.current) {
+        e.preventDefault();
+      } else if (next !== undefined) {
+        e.preventDefault();
+        setAnchor(null);
+        setSelected((s) => ({ ...s, block: next }));
       }
+      // 그날 빈 칸이 더 없으면 막지 않는다. Shift+Tab과 함께 표를 벗어나는 길.
     } else if (k === "Escape") {
       e.preventDefault();
       if (ghostActive) setDismissed(true);
