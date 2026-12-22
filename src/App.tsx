@@ -739,6 +739,7 @@ export default function App() {
     await reload();
     // 다음 빈 줄로 포커스 이동
     const next = snapRow(ceilToRow(start + span, rangeStart, u));
+    setAnchor(null); // 마우스로 고른 칸이면 시작점이 남아 있어 범위 선택이 된다
     setSelected((s) => ({ ...s, block: next }));
     focusBoard();
   }, [current, days, selected, selRow, reload, snapRow, rangeStart, u, pushUndo]);
