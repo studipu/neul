@@ -36,10 +36,10 @@ fn toggle_main_window(app: &tauri::AppHandle) {
     }
 }
 
-/// 프런트(앱 버튼)에서 호출하는 위젯 토글 커맨드.
+/// 메인 창의 위젯 버튼: 메인 창을 숨기고 위젯을 띄운다.
 #[tauri::command]
-fn toggle_widget_window(app: tauri::AppHandle) {
-    widget::toggle(&app);
+fn switch_to_widget(app: tauri::AppHandle) {
+    widget::switch_from_main(&app);
 }
 
 /// 웹뷰의 오류·CSP 차단을 앱 로그 파일로 남긴다(문의 대응용).
@@ -75,10 +75,11 @@ fn autostart_set(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
 /// 로그인 자동 실행으로 켜졌을 때 붙는 인자. 이때는 창 없이 트레이에서만 시작한다.
 const AUTOSTART_ARG: &str = "--autostart";
 
-/// 위젯에서 호출 — 숨겨진 메인 창을 다시 띄운다.
+/// 위젯에서 호출 — 메인 창을 띄우고 위젯을 닫는다.
 #[tauri::command]
 fn show_main_window(app: tauri::AppHandle) {
     show_main(&app);
+    widget::close(&app);
 }
 
 /// 일일 백업을 별도 연결로 만든다(시작을 늦추지 않게). 실패해도 앱은 계속 돈다.
@@ -408,7 +409,7 @@ pub fn run() {
             transfer::backup_now,
             transfer::import_events,
             transfer::cancel_import,
-            toggle_widget_window,
+            switch_to_widget,
             show_main_window,
             widget::widget_get_prefs,
             widget::widget_set_mode,

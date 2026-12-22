@@ -46,7 +46,7 @@
     "allow-backup-now",
     "allow-import-events",
     "allow-cancel-import",
-    "allow-toggle-widget-window",
+    "allow-switch-to-widget",
     "allow-client-log",
     "allow-autostart-get",
     "allow-autostart-set",

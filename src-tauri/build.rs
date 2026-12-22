@@ -50,7 +50,7 @@ fn main() {
             "set_activity_color",
             "show_main_window",
             "startup_status",
-            "toggle_widget_window",
+            "switch_to_widget",
             "widget_commit",
             "widget_get_prefs",
             "widget_parse",

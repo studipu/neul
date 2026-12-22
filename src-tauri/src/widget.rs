@@ -169,7 +169,27 @@ fn open_with(app: &tauri::AppHandle, focus: bool, quick: bool) {
     persist(app);
 }
 
-/// 떠 있으면 닫고, 없으면 띄운다.
+pub fn close(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.close();
+    }
+}
+
+/// 메인 창에서 위젯으로 바꾼다. 위젯을 못 띄웠으면 메인 창을 그대로 둔다.
+pub fn switch_from_main(app: &tauri::AppHandle) {
+    open(app, true);
+    if app.get_webview_window(LABEL).is_none() {
+        return;
+    }
+    if let Some(main) = app.get_webview_window("main") {
+        // 전체 화면인 창을 숨기면 빈 검은 화면이 남으므로 그대로 둔다.
+        if !main.is_fullscreen().unwrap_or(false) {
+            let _ = main.hide();
+        }
+    }
+}
+
+/// 떠 있으면 닫고, 없으면 띄운다(메뉴 막대 메뉴).
 pub fn toggle(app: &tauri::AppHandle) {
     match app.get_webview_window(LABEL) {
         Some(w) => {
@@ -259,7 +279,7 @@ pub fn widget_set_mode(app: tauri::AppHandle, pinned: bool, compact: bool) -> Wi
     prefs(&app)
 }
 
-/// 위젯에서 일정을 누르면 메인 창을 띄우고 그 날·그 칸으로 옮긴다.
+/// 위젯에서 일정을 누르면 메인 창을 띄워 그 날·그 칸으로 옮기고, 위젯은 닫는다.
 #[tauri::command]
 pub fn open_in_main(app: tauri::AppHandle, date: String, start_block: i64) -> Result<(), String> {
     chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| "잘못된 날짜입니다".to_string())?;
@@ -268,7 +288,9 @@ pub fn open_in_main(app: tauri::AppHandle, date: String, start_block: i64) -> Re
     }
     crate::show_main(&app);
     app.emit_to("main", "focus-at", serde_json::json!({ "date": date, "start_block": start_block }))
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    close(&app);
+    Ok(())
 }
 
 #[cfg(test)]

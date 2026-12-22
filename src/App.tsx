@@ -68,10 +68,10 @@ import {
   WidgetIcon,
 } from "./icons";
 
-// 미니 위젯 창 토글 — Rust 쪽에서 생성(투명/그림자제거가 확실히 적용됨).
-async function toggleWidgetWindow() {
+// 메인 창을 숨기고 미니 위젯을 띄운다 — Rust 쪽에서 생성(투명/그림자제거가 확실히 적용됨).
+async function switchToWidget() {
   try {
-    await invoke("toggle_widget_window");
+    await invoke("switch_to_widget");
   } catch {
     /* 무시 */
   }
@@ -1712,8 +1712,8 @@ export default function App() {
             icon
             className="tip"
             data-tip="위젯"
-            onClick={toggleWidgetWindow}
-            aria-label="위젯 열기/닫기"
+            onClick={switchToWidget}
+            aria-label="위젯으로 바꾸기"
           >
             <WidgetIcon />
           </Button>
