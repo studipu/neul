@@ -155,6 +155,8 @@ export interface GcalStatus {
   calendar_ready: boolean;
   last_sync_at: number | null;
   last_error: string | null;
+  /** 로그인이 만료돼 다시 연결해야 한다(연결은 유지된 상태) */
+  needs_reconnect: boolean;
   pending: number;
   syncing: boolean;
 }

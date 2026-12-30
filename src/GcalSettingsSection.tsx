@@ -3,6 +3,8 @@ import * as api from "./lib/api";
 import type { GcalStatus } from "./types";
 import "./NlInput.css";
 
+const LOGIN_WAIT = "브라우저에서 구글 로그인을 마쳐 주세요(최대 5분)…";
+
 function fmtTime(ms: number): string {
   const d = new Date(ms);
   const p = (n: number) => String(n).padStart(2, "0");
@@ -114,20 +116,35 @@ export function GcalSettingsSection() {
         {st.connected ? (
           <>
             <span className="llm-help">
-              {st.syncing || busy === "sync"
-                ? "보내는 중…"
-                : st.pending > 0
-                  ? `보낼 변경 ${st.pending}건`
-                  : "모두 반영됨"}
+              {busy === "connect"
+                ? LOGIN_WAIT
+                : st.needs_reconnect
+                  ? `구글 로그인 만료됨${st.pending > 0 ? ` · 보낼 변경 ${st.pending}건` : ""}`
+                  : st.syncing || busy === "sync"
+                    ? "보내는 중…"
+                    : st.pending > 0
+                      ? `보낼 변경 ${st.pending}건`
+                      : "모두 반영됨"}
               {st.last_sync_at && ` · 마지막 동기화 ${fmtTime(st.last_sync_at)}`}
             </span>
-            <button
-              className="llm-check"
-              onClick={() => run("sync", api.gcalSyncNow)}
-              disabled={busy !== null}
-            >
-              지금 동기화
-            </button>
+            {st.needs_reconnect ? (
+              // 해제하지 않고 다시 로그인한다 — 구글의 "늘" 캘린더와 보낸 기록을 이어서 쓴다.
+              <button
+                className="llm-check"
+                onClick={() => run("connect", api.gcalConnect)}
+                disabled={busy !== null || !ready}
+              >
+                다시 연결
+              </button>
+            ) : (
+              <button
+                className="llm-check"
+                onClick={() => run("sync", api.gcalSyncNow)}
+                disabled={busy !== null}
+              >
+                지금 동기화
+              </button>
+            )}
             <button
               className="llm-check cz-apply"
               onClick={() => run("disconnect", api.gcalDisconnect)}
@@ -140,7 +157,7 @@ export function GcalSettingsSection() {
           <>
             <span className="llm-help">
               {busy === "connect"
-                ? "브라우저에서 구글 로그인을 마쳐 주세요(최대 5분)…"
+                ? LOGIN_WAIT
                 : ready
                   ? "연결되지 않음"
                   : "클라이언트 ID와 보안 비밀을 저장하면 연결할 수 있습니다."}

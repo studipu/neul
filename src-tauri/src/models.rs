@@ -155,6 +155,8 @@ pub struct GcalStatus {
     pub calendar_ready: bool,
     pub last_sync_at: Option<i64>,
     pub last_error: Option<String>,
+    /// 로그인이 만료돼 다시 연결해야 한다(연결은 유지된 상태).
+    pub needs_reconnect: bool,
     /// 아직 구글에 반영하지 못한 추가·수정·삭제 수.
     pub pending: usize,
     pub syncing: bool,

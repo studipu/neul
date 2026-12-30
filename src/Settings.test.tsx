@@ -25,6 +25,7 @@ vi.mock("./lib/api", () => ({
     calendar_ready: false,
     last_sync_at: null,
     last_error: null,
+    needs_reconnect: false,
     pending: 0,
     syncing: false,
   }),

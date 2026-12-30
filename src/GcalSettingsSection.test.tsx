@@ -12,7 +12,7 @@ vi.mock("./lib/api", () => ({
     return { ...st };
   }),
   gcalConnect: vi.fn(async () => {
-    st = { ...st, connected: true, calendar_ready: true, pending: 0, last_sync_at: Date.now() };
+    st = { ...st, connected: true, needs_reconnect: false, last_error: null, calendar_ready: true, pending: 0, last_sync_at: Date.now() };
     return { ...st };
   }),
   gcalSyncNow: vi.fn(async () => ({ ...st })),
@@ -34,6 +34,7 @@ beforeEach(() => {
     calendar_ready: false,
     last_sync_at: null,
     last_error: null,
+    needs_reconnect: false,
     pending: 0,
     syncing: false,
   };
@@ -60,6 +61,25 @@ describe("GcalSettingsSection", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "연결 해제" }));
     await screen.findByRole("button", { name: "구글 계정 연결" });
+  });
+
+  it("로그인이 만료되면 해제하지 않고 바로 다시 연결한다", async () => {
+    st = {
+      ...st, client_id: "a.apps.googleusercontent.com", has_secret: true, connected: true, pending: 2,
+      needs_reconnect: true, last_error: "구글 연결이 만료되었거나 취소됐습니다. 다시 연결해 주세요.",
+    };
+    render(<GcalSettingsSection />);
+    await screen.findByText(/구글 로그인 만료됨 · 보낼 변경 2건/);
+    expect(screen.queryByRole("button", { name: "지금 동기화" })).toBeNull();
+    // 로그인을 취소하면 버튼이 남아 다시 누를 수 있다
+    vi.mocked(api.gcalConnect).mockRejectedValueOnce("구글 로그인이 취소됐습니다");
+    await userEvent.click(screen.getByRole("button", { name: "다시 연결" }));
+    await screen.findByText("구글 로그인이 취소됐습니다");
+    await userEvent.click(screen.getByRole("button", { name: "다시 연결" }));
+    await screen.findByText(/모두 반영됨/);
+    expect(api.gcalDisconnect).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "다시 연결" })).toBeNull();
+    screen.getByRole("button", { name: "지금 동기화" });
   });
 
   it("오류를 보여 준다", async () => {

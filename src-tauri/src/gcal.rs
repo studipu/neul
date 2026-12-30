@@ -60,6 +60,24 @@ pub struct GcalSettings {
     pub last_sync_at: Option<i64>,
     #[serde(default)]
     pub last_error: Option<String>,
+    /// 로그인이 만료·취소돼 다시 로그인해야 보낼 수 있다(연결과 보낸 기록은 그대로).
+    #[serde(default)]
+    pub needs_reconnect: bool,
+}
+
+impl GcalSettings {
+    /// 동기화 결과를 적는다. 인터넷이 끊긴 것 같은 다른 오류로는 '다시 연결 필요'가 풀리지 않는다.
+    fn note_sync(&mut self, res: &Result<(), ApiErr>, now: i64) {
+        match res {
+            Ok(()) => {
+                self.last_sync_at = Some(now);
+                self.needs_reconnect = false;
+            }
+            Err(ApiErr::Auth(_)) => self.needs_reconnect = true,
+            Err(_) => {}
+        }
+        self.last_error = res.as_ref().err().map(|e| e.to_string());
+    }
 }
 
 pub fn load_settings(conn: &Connection) -> GcalSettings {
@@ -343,6 +361,13 @@ enum ApiErr {
     Stop(String),
 }
 
+/// DB 오류 등은 다음에 다시 해 볼 일로 다룬다.
+impl From<String> for ApiErr {
+    fn from(m: String) -> Self {
+        ApiErr::Stop(m)
+    }
+}
+
 impl std::fmt::Display for ApiErr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -489,13 +514,10 @@ fn with_db<T>(app: &tauri::AppHandle, f: impl FnOnce(&Connection) -> Result<T, S
     f(&conn)
 }
 
-fn record(app: &tauri::AppHandle, ok: bool, err: Option<String>) {
+fn record(app: &tauri::AppHandle, res: &Result<(), ApiErr>) {
     let _ = with_db(app, |c| {
         let mut s = load_settings(c);
-        if ok {
-            s.last_sync_at = Some(Local::now().timestamp_millis());
-        }
-        s.last_error = err;
+        s.note_sync(res, Local::now().timestamp_millis());
         save_settings(c, &s)
     });
 }
@@ -507,24 +529,21 @@ pub fn sync_once(app: &tauri::AppHandle) -> Result<(), String> {
     }
     let res = sync_inner(app, true);
     SYNCING.store(false, Ordering::SeqCst);
-    match &res {
-        Ok(()) => record(app, true, None),
-        Err(e) => record(app, false, Some(e.clone())),
-    }
-    res
+    record(app, &res);
+    res.map_err(|e| e.to_string())
 }
 
-fn sync_inner(app: &tauri::AppHandle, may_recreate: bool) -> Result<(), String> {
+fn sync_inner(app: &tauri::AppHandle, may_recreate: bool) -> Result<(), ApiErr> {
     let settings = with_db(app, |c| Ok(load_settings(c)))?;
     if !settings.connected || settings.client_id.is_empty() {
         return Ok(());
     }
-    let token = access_token(&settings.client_id).map_err(|e| e.to_string())?;
+    let token = access_token(&settings.client_id)?;
 
     let cal = match settings.calendar_id.clone() {
         Some(c) => c,
         None => {
-            let id = create_calendar(&token).map_err(|e| e.to_string())?;
+            let id = create_calendar(&token)?;
             log::info!("구글 캘린더 '늘' 생성");
             with_db(app, |c| {
                 let mut s = load_settings(c);
@@ -570,7 +589,7 @@ fn sync_inner(app: &tauri::AppHandle, may_recreate: bool) -> Result<(), String> 
                 calendar_gone(app)?;
                 return sync_inner(app, false);
             }
-            Err(x) => return Err(x.to_string()),
+            Err(x) => return Err(x),
         }
     }
     for (e, gid) in &p.updates {
@@ -585,9 +604,9 @@ fn sync_inner(app: &tauri::AppHandle, may_recreate: bool) -> Result<(), String> 
                     calendar_gone(app)?;
                     return sync_inner(app, false);
                 }
-                Err(x) => return Err(x.to_string()),
+                Err(x) => return Err(x),
             },
-            Err(x) => return Err(x.to_string()),
+            Err(x) => return Err(x),
         }
     }
     for (event_id, gid) in &p.deletes {
@@ -595,7 +614,7 @@ fn sync_inner(app: &tauri::AppHandle, may_recreate: bool) -> Result<(), String> 
             Ok(()) | Err(ApiErr::NotFound) => {
                 with_db(app, |c| map_remove(c, event_id).map_err(|x| x.to_string()))?
             }
-            Err(x) => return Err(x.to_string()),
+            Err(x) => return Err(x),
         }
     }
     Ok(())
@@ -746,6 +765,7 @@ fn status(conn: &Connection) -> Result<GcalStatus, String> {
         calendar_ready: s.calendar_id.is_some(),
         last_sync_at: s.last_sync_at,
         last_error: s.last_error,
+        needs_reconnect: s.connected && s.needs_reconnect,
         pending,
         syncing: SYNCING.load(Ordering::SeqCst),
     })
@@ -804,6 +824,7 @@ pub async fn gcal_connect(app: tauri::AppHandle) -> Result<GcalStatus, String> {
     with_db(&app, |c| {
         let mut s = load_settings(c);
         s.connected = true;
+        s.needs_reconnect = false;
         s.last_error = None;
         save_settings(c, &s)
     })?;
@@ -837,6 +858,7 @@ pub async fn gcal_disconnect(app: tauri::AppHandle) -> Result<GcalStatus, String
     with_db(&app, |c| {
         let mut s = load_settings(c);
         s.connected = false;
+        s.needs_reconnect = false;
         s.last_error = None;
         save_settings(c, &s)
     })?;
@@ -943,6 +965,26 @@ mod tests {
         assert_eq!(p.deletes, vec![("gone".to_string(), "g1".to_string())]);
         map_remove(&conn, "gone").unwrap();
         assert!(mapping(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn expired_login_asks_to_reconnect_until_a_sync_succeeds() {
+        let mut s = GcalSettings { connected: true, calendar_id: Some("cal".into()), ..Default::default() };
+        s.note_sync(&Err(ApiErr::Stop("인터넷 끊김".into())), 1);
+        assert!(!s.needs_reconnect, "다른 오류에는 다시 연결을 권하지 않는다");
+        s.note_sync(&Err(ApiErr::Auth("만료".into())), 2);
+        assert!(s.needs_reconnect);
+        assert_eq!(s.last_error.as_deref(), Some("만료"));
+        // 만료된 채 인터넷까지 끊겨도 버튼이 사라지지 않는다
+        s.note_sync(&Err(ApiErr::Stop("인터넷 끊김".into())), 3);
+        assert!(s.needs_reconnect);
+        assert_eq!((s.last_sync_at, s.connected, s.calendar_id.as_deref()), (None, true, Some("cal")));
+        s.note_sync(&Ok(()), 4);
+        assert!(!s.needs_reconnect);
+        assert_eq!((s.last_sync_at, s.last_error), (Some(4), None));
+        // 예전 버전이 저장한 설정도 읽힌다
+        let old: GcalSettings = serde_json::from_str(r#"{"client_id":"a","connected":true}"#).unwrap();
+        assert!(old.connected && !old.needs_reconnect);
     }
 
     #[test]
