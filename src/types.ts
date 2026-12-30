@@ -158,3 +158,11 @@ export interface GcalStatus {
   pending: number;
   syncing: boolean;
 }
+
+/** Claude 연결에서 허용한 범위: 꺼짐 · 추가만 · 추가와 조회 */
+export type McpAccess = "off" | "add" | "read";
+
+export interface McpStatus {
+  access: McpAccess;
+  command: string;
+}

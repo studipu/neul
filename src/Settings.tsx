@@ -8,6 +8,7 @@ import { CategorySettingsSection } from "./CategorySettingsSection";
 import { DataSettingsSection } from "./DataSettingsSection";
 import type { ImportFile } from "./ImportDialog";
 import { GcalSettingsSection } from "./GcalSettingsSection";
+import { McpSettingsSection } from "./McpSettingsSection";
 
 export type AlignH = "left" | "center" | "right";
 export type AlignV = "top" | "center" | "bottom";
@@ -23,7 +24,7 @@ const V_OPTS: [AlignV, string][] = [
   ["bottom", "아래"],
 ];
 
-export type SettingsTab = "look" | "category" | "menubar" | "startup" | "data" | "llm" | "gcal";
+export type SettingsTab = "look" | "category" | "menubar" | "startup" | "data" | "llm" | "gcal" | "mcp";
 
 const TABS: [SettingsTab, string][] = [
   ["look", "일정 모양"],
@@ -33,6 +34,7 @@ const TABS: [SettingsTab, string][] = [
   ["data", "데이터"],
   ["llm", "AI 입력"],
   ["gcal", "구글 캘린더"],
+  ["mcp", "Claude 연결"],
 ];
 
 interface SettingsProps {
@@ -145,6 +147,7 @@ export function Settings({
     data: <DataSettingsSection onImport={onImport} />,
     llm: <LlmSettingsSection onCategoriesChanged={onCategoriesChanged} />,
     gcal: <GcalSettingsSection />,
+    mcp: <McpSettingsSection />,
   };
 
   return (

@@ -8,6 +8,7 @@ vi.mock("./lib/api", () => ({
   listBackups: async () => [],
   autostartGet: async () => false,
   menubarGet: async () => true,
+  mcpGet: async () => ({ access: "off", command: "" }),
   llmStatus: async () => ({ enabled: false, installed: false, reachable: false, model: "", model_installed: false, models: [], error: null, pulling: null, pull_error: null }),
   llmGetSettings: async () => ({
     enabled: false,
@@ -62,7 +63,7 @@ it("위·아래 키로 항목을 옮기고 끝에서 처음으로 돈다. Esc �
   await userEvent.keyboard("{ArrowDown}");
   expect(document.activeElement).toBe(tab("카테고리"));
   await userEvent.keyboard("{ArrowUp}{ArrowUp}");
-  expect(tab("구글 캘린더").getAttribute("aria-selected")).toBe("true");
+  expect(tab("Claude 연결").getAttribute("aria-selected")).toBe("true");
   await userEvent.keyboard("{Escape}");
   expect(onClose).toHaveBeenCalledTimes(1);
 });

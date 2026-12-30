@@ -311,3 +311,16 @@
 .llm-adv .settings-row {
   margin-top: 8px;
 }
+
+/* 설정 > Claude 연결의 등록 명령 */
+.mcp-code {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ds-line-strong);
+  border-radius: var(--ds-radius);
+  background: var(--ds-panel-2);
+  font-size: var(--ds-font-xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

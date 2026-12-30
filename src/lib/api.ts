@@ -14,6 +14,8 @@ import type {
   LlmCommitItem,
   LlmSettings,
   LlmStatus,
+  McpAccess,
+  McpStatus,
   SaveEventInput,
   StartupStatus,
   SuggestionResult,
@@ -208,6 +210,15 @@ export function menubarGet(): Promise<boolean> {
 
 export function menubarSet(enabled: boolean): Promise<boolean> {
   return invoke("menubar_set", { enabled });
+}
+
+/** Claude 연결(MCP)에서 허용한 범위와, Claude 에 등록할 실행 파일 경로. */
+export function mcpGet(): Promise<McpStatus> {
+  return invoke("mcp_get");
+}
+
+export function mcpSet(access: McpAccess): Promise<McpAccess> {
+  return invoke("mcp_set", { access });
 }
 
 /** 웹뷰 오류를 앱 로그 파일로. 실패해도 조용히 넘어간다. */
