@@ -24,7 +24,7 @@ pub struct EventDto {
     pub color: Option<String>,
     /// 활동의 카테고리 id (없으면 None)
     pub category_id: Option<String>,
-    /// autocomplete | manual | llm
+    /// autocomplete | manual | llm | quick | import | mcp
     pub source: String,
     pub updated_at: i64,
     /// 중요 표시(⭐)

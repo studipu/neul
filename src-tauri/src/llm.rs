@@ -97,7 +97,7 @@ pub struct Existing {
     pub label: String,
 }
 
-const WEEKDAYS_KO: [&str; 7] = ["월", "화", "수", "목", "금", "토", "일"];
+pub const WEEKDAYS_KO: [&str; 7] = ["월", "화", "수", "목", "금", "토", "일"];
 
 fn weekday_ko(d: NaiveDate) -> &'static str {
     WEEKDAYS_KO[d.weekday().num_days_from_monday() as usize]

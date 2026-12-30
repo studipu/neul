@@ -5,6 +5,7 @@ mod db;
 mod engine;
 mod gcal;
 mod llm;
+mod mcp;
 mod menubar;
 mod models;
 mod ollama;
@@ -206,6 +207,10 @@ fn korean_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Claude 가 띄운 중계 프로세스. 앱을 시작하기 전에 갈라져 창도 DB 도 열지 않는다.
+    if std::env::args().nth(1).as_deref() == Some(mcp::ARG) {
+        return mcp::relay();
+    }
     use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 
     let builder = tauri::Builder::default();
@@ -247,6 +252,7 @@ pub fn run() {
             // 앱 데이터 디렉터리에 schedule.db 를 둔다 (로컬-퍼스트).
             let dir = data_dir(app)?;
             std::fs::create_dir_all(&dir)?;
+            mcp::start(app.handle(), &dir);
             let paths = AppPaths::new(dir, app.path().app_log_dir().ok());
 
             // DB를 열지 못해도 앱은 뜬다 — 프론트가 복구 화면을 보여 준다.
@@ -421,6 +427,8 @@ pub fn run() {
             autostart_set,
             menubar::menubar_get,
             menubar::menubar_set,
+            mcp::mcp_get,
+            mcp::mcp_set,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

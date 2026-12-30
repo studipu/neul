@@ -51,6 +51,8 @@
     "allow-autostart-get",
     "allow-autostart-set",
     "allow-menubar-get",
-    "allow-menubar-set"
+    "allow-menubar-set",
+    "allow-mcp-get",
+    "allow-mcp-set"
   ]
 }

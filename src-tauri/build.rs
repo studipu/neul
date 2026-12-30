@@ -37,6 +37,8 @@ fn main() {
             "llm_start",
             "llm_status",
             "llm_suggest_categories",
+            "mcp_get",
+            "mcp_set",
             "menubar_get",
             "menubar_set",
             "open_folder",

@@ -3,7 +3,7 @@
 use crate::db::{rebuild_stats, resolve_activity_created};
 use crate::engine::suggest_window;
 use crate::llm::{self, Existing, LlmCandidate, LlmSettings, LlmStatus};
-use crate::time::{valid_range, BLOCKS_PER_DAY};
+use crate::time::{block_to_hhmm, valid_range, BLOCKS_PER_DAY};
 use crate::models::{
     ActivityDto, Candidate, DayNoteDto, EventDto, LlmCommitItem, SaveDayNoteInput,
     SaveEventInput, SuggestionResult,
@@ -417,19 +417,21 @@ pub fn llm_commit(
     state: State<AppState>,
     items: Vec<LlmCommitItem>,
 ) -> Result<Vec<EventDto>, String> {
-    commit_and_notify(app, window, &state, &items, "llm")
+    commit_and_notify(app, window.label(), &state, &items, "llm", true)
 }
 
 /// 확인한 후보를 `source` 로 저장하고, 다른 창·자동 분류·구글 동기화에 알린다.
+/// `origin` 은 부른 창의 이름, `show_names` 는 `commit_items_as` 참고.
 pub(crate) fn commit_and_notify(
     app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+    origin: &str,
     state: &AppState,
     items: &[LlmCommitItem],
     source: &str,
+    show_names: bool,
 ) -> Result<Vec<EventDto>, String> {
     let conn = state.db.lock().map_err(map_err)?;
-    let (ids, new_activities) = commit_items_as(&conn, items, today(), source)?;
+    let (ids, new_activities) = commit_items_as(&conn, items, today(), source, show_names)?;
     rebuild_stats(&conn, today()).map_err(map_err)?;
     let mut out = Vec::new();
     for id in ids {
@@ -439,7 +441,7 @@ pub(crate) fn commit_and_notify(
         );
     }
     drop(conn);
-    crate::widget::changed(&app, window.label());
+    crate::widget::changed(&app, origin);
     crate::classify::spawn_auto(app, new_activities);
     crate::gcal::poke();
     Ok(out)
@@ -452,15 +454,17 @@ pub(crate) fn commit_llm_items(
     items: &[LlmCommitItem],
     today: NaiveDate,
 ) -> Result<(Vec<String>, Vec<String>), String> {
-    commit_items_as(conn, items, today, "llm")
+    commit_items_as(conn, items, today, "llm", true)
 }
 
 /// 하나라도 틀리거나 겹치면 아무것도 저장하지 않는다.
+/// `show_names` 가 거짓이면 겹친 기존 일정의 이름 대신 시각만 알린다(조회를 허용하지 않은 Claude).
 pub(crate) fn commit_items_as(
     conn: &Connection,
     items: &[LlmCommitItem],
     today: NaiveDate,
     source: &str,
+    show_names: bool,
 ) -> Result<(Vec<String>, Vec<String>), String> {
     if items.is_empty() {
         return Err("저장할 일정이 없습니다".into());
@@ -473,9 +477,14 @@ pub(crate) fn commit_items_as(
         let date = d.format("%Y-%m-%d").to_string();
         for e in load_existing(conn, &date, &date)? {
             if llm::overlaps(it.start_block, it.span, e.start_block, e.span) {
+                let old = if show_names {
+                    e.label
+                } else {
+                    format!("{}–{}", block_to_hhmm(e.start_block), block_to_hhmm(e.start_block + e.span))
+                };
                 return Err(format!(
-                    "{n}번째 일정({})이 기존 일정({})과 겹쳐 저장하지 않았습니다",
-                    it.label, e.label
+                    "{n}번째 일정({})이 기존 일정({old})과 겹쳐 저장하지 않았습니다",
+                    it.label
                 ));
             }
         }

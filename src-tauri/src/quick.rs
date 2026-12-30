@@ -106,7 +106,7 @@ pub fn widget_commit(
     state: State<AppState>,
     items: Vec<LlmCommitItem>,
 ) -> Result<Vec<crate::models::EventDto>, String> {
-    commands::commit_and_notify(app, window, &state, &items, "quick")
+    commands::commit_and_notify(app, window.label(), &state, &items, "quick", true)
 }
 
 fn clause_events(part: &Clause, carry: &mut String) -> Result<Vec<RawEvent>, String> {
