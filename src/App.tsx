@@ -45,7 +45,7 @@ import { NlInput } from "./NlInput";
 import { FillDialog } from "./FillDialog";
 import { EventMenu } from "./EventMenu";
 import { MonthView } from "./MonthView";
-import { NotePopover } from "./NotePopover";
+import { NotePopover, type NotePopoverHandle } from "./NotePopover";
 import { FirstRun } from "./FirstRun";
 import { RoutineDialog, routineWeek } from "./RoutineDialog";
 import { ImportDialog, type ImportFile } from "./ImportDialog";
@@ -211,6 +211,9 @@ export default function App() {
   // 이번 주의 날짜별 메모(ISO 날짜 키)와 열려 있는 메모지
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [noteAt, setNoteAt] = useState<{ iso: string; x: number; y: number } | null>(null);
+  const noteRef = useRef<NotePopoverHandle>(null);
+  const noteIso = useRef<string | null>(null);
+  noteIso.current = noteAt?.iso ?? null;
   const [monthNotes, setMonthNotes] = useState<Record<string, string>>({});
   // 시작할 때는 오늘의 지금 칸을 고른다(보이는 시간대 밖이면 가까운 끝).
   const [selected, setSelected] = useState<Selected>(() => {
@@ -487,6 +490,22 @@ export default function App() {
       un?.();
     };
   }, [reload, reloadCategories]);
+  // Claude 가 하루 메모에 덧붙였을 때. 그 날짜의 메모 창이 열려 있으면 거기에도 합친다.
+  useEffect(() => {
+    let alive = true;
+    let un: (() => void) | undefined;
+    listen<{ date: string; added: string; text: string }>("note-added", ({ payload: n }) => {
+      setNotes((m) => ({ ...m, [n.date]: n.text }));
+      setMonthNotes((m) => ({ ...m, [n.date]: n.text }));
+      if (noteIso.current === n.date) noteRef.current?.append(n.added, n.text);
+    })
+      .then((f) => (alive ? (un = f) : f()))
+      .catch(() => {});
+    return () => {
+      alive = false;
+      un?.();
+    };
+  }, []);
   useEffect(() => {
     if (!autoCat) return;
     const t = setTimeout(() => setAutoCat(null), 6000);
@@ -1890,6 +1909,7 @@ export default function App() {
       {noteAt && (
         <NotePopover
           key={noteAt.iso}
+          ref={noteRef}
           title={`${fmtMD(fromISO(noteAt.iso))} ${WEEKDAY_LABELS[weekdayIndex(fromISO(noteAt.iso))]}요일`}
           initial={notes[noteAt.iso] ?? ""}
           x={noteAt.x}

@@ -72,7 +72,8 @@ export function McpSettingsSection() {
       <div className="settings-title">Claude 연결 (선택)</div>
       <p className="llm-help">
         이 맥의 Claude Code나 Claude 데스크톱 앱에 “내일 3시에 치과 30분 넣어 줘”처럼 말해 일정을
-        추가합니다. 늘이 켜져 있을 때만 되고, 수정과 삭제는 할 수 없습니다.
+        추가합니다. “내일 메모에 우유 사기 적어 줘”처럼 하루 메모에도 덧붙입니다. 늘이 켜져 있을 때만
+        되고, 수정과 삭제는 할 수 없습니다.
       </p>
       <label className="llm-toggle">
         <input
@@ -81,7 +82,7 @@ export function McpSettingsSection() {
           disabled={access === null || busy}
           onChange={(e) => change(e.currentTarget.checked ? "add" : "off")}
         />
-        Claude가 일정을 추가하도록 허용
+        Claude가 일정과 메모를 추가하도록 허용
       </label>
       <label className="llm-toggle">
         <input
@@ -94,7 +95,8 @@ export function McpSettingsSection() {
       </label>
       <p className="llm-help">
         조회를 허용하면 Claude가 읽은 <b>일정 이름과 시각이 Anthropic으로 전송</b>됩니다. 허용하지
-        않아도 새 일정이 겹치면 겹친 일정의 시각은 전송됩니다. 하루 메모는 보내지 않습니다.
+        않아도 새 일정이 겹치면 겹친 일정의 시각은 전송됩니다. 이미 적힌 하루 메모는
+        보내지 않습니다.
       </p>
       {err && <div className="llm-msg llm-msg--err">{err}</div>}
 

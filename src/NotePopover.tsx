@@ -2,7 +2,7 @@
 // 치는 동안 자동 저장하고, 닫을 때 남은 내용을 마저 저장한다. 저장에 실패하면
 // 글이 사라지지 않도록 닫지 않고 알린다.
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { combo, MOD } from "./lib/keys";
 import { Kbd } from "./ui";
 import "./NotePopover.css";
@@ -21,19 +21,33 @@ export interface NotePopoverProps {
   onClose: () => void;
 }
 
-export function NotePopover({ title, initial, x, y, onSave, onClose }: NotePopoverProps) {
+export interface NotePopoverHandle {
+  /** 창이 열린 동안 Claude 가 덧붙인 글을 편집 중인 글 끝에 합친다. `whole` 은 저장된 전체 메모. */
+  append: (added: string, whole: string) => void;
+}
+
+const join = (a: string, b: string) => (a.trim() ? `${a.trimEnd()}\n${b}` : b);
+
+export const NotePopover = forwardRef<NotePopoverHandle, NotePopoverProps>(function NotePopover(
+  { title, initial, x, y, onSave, onClose },
+  ref,
+) {
   const [text, setText] = useState(initial);
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const box = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const latest = useRef(initial);
   const saved = useRef(initial);
+  // 한글을 조합하는 중에 글을 바꾸면 조합이 깨지므로, 덧붙일 글을 잠시 여기 둔다.
+  const pending = useRef<string[]>([]);
+  const composing = useRef(false);
+  const caret = useRef<[number, number] | null>(null);
   // 저장이 겹쳐도 친 순서대로 끝나도록 한 줄로 잇는다.
   const queue = useRef<Promise<boolean>>(Promise.resolve(true));
 
   const flush = () => {
     queue.current = queue.current.then(async () => {
-      const t = latest.current;
+      const t = pending.current.reduce(join, latest.current);
       if (t === saved.current) return true;
       setState("saving");
       try {
@@ -51,6 +65,22 @@ export function NotePopover({ title, initial, x, y, onSave, onClose }: NotePopov
   const close = async () => {
     if (await flush()) onClose();
   };
+  const merge = () => {
+    if (!pending.current.length) return;
+    const el = area.current;
+    if (el) caret.current = [el.selectionStart, el.selectionEnd];
+    latest.current = pending.current.reduce(join, latest.current);
+    pending.current = [];
+    // 글이 바뀌면 자동 저장이 돌아, 그사이 옛 글이 저장됐더라도 합친 글로 바로잡힌다.
+    setText(latest.current);
+  };
+  useImperativeHandle(ref, () => ({
+    append: (added, whole) => {
+      if (saved.current === whole) return; // 이미 덧붙은 글로 열린 경우
+      pending.current.push(added);
+      if (!composing.current) merge();
+    },
+  }));
   // window 리스너와 타이머가 항상 최신 함수를 부르게 한다.
   const fns = useRef({ flush, close });
   fns.current = { flush, close };
@@ -78,6 +108,9 @@ export function NotePopover({ title, initial, x, y, onSave, onClose }: NotePopov
     if (!el) return;
     el.style.height = "";
     el.style.height = `${el.scrollHeight}px`;
+    // 덧붙이느라 글이 바뀌어도 쓰던 자리를 지킨다.
+    if (caret.current) el.setSelectionRange(...caret.current);
+    caret.current = null;
   }, [text]);
 
   return (
@@ -98,6 +131,14 @@ export function NotePopover({ title, initial, x, y, onSave, onClose }: NotePopov
         onChange={(e) => {
           latest.current = e.currentTarget.value;
           setText(e.currentTarget.value);
+        }}
+        onCompositionStart={() => {
+          composing.current = true;
+        }}
+        onCompositionEnd={(e) => {
+          composing.current = false;
+          latest.current = e.currentTarget.value;
+          merge();
         }}
         onKeyDown={(e) => {
           e.stopPropagation(); // 보드 단축키로 새지 않게
@@ -130,4 +171,4 @@ export function NotePopover({ title, initial, x, y, onSave, onClose }: NotePopov
       </div>
     </div>
   );
-}
+});
